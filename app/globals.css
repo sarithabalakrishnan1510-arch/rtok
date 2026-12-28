@@ -79,3 +79,4 @@ label.l{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:70
 .acts{display:flex;gap:8px;flex-wrap:wrap;padding-top:6px}.acts .btn{min-height:40px;font-size:13px}
 a.dashed{display:flex;align-items:center;justify-content:center}
 .pickaddr{display:flex;flex-direction:column;gap:8px}.pickaddr button{display:flex;flex-direction:column;gap:3px;text-align:left;border:1.5px solid var(--ln);border-radius:12px;background:#fff;padding:12px}.pickaddr button.on{border-color:var(--g);background:#E2F2EA}.pickaddr b{font-size:13px}.pickaddr span{font-size:12px;color:#5F6F6B}
+.hacc.only{padding:0;border:2px solid var(--y);width:40px;height:40px;min-height:40px;border-radius:50%;flex-shrink:0}.hacc.only i{width:36px;height:36px;font-size:16px}
