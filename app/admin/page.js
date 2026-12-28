@@ -3,16 +3,24 @@ import { q, hasDb } from '../../lib/db';
 import { session } from '../../lib/auth';
 import { commission } from '../../lib/data';
 import { Header } from '../../components/ui';
-import { adminLogin, adminSet } from '../actions';
+import Msg from '../../components/Msg';
+import { adminLogin, adminSet, adminSetup } from '../actions';
 export const dynamic = 'force-dynamic';
 export const metadata = { robots: { index: false } };
 const Act = ({ kind, id, to, label }) => (<form action={adminSet}><input type="hidden" name="kind" value={kind} /><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={to} /><button className="btn" style={{ minHeight: 44 }}>{label}</button></form>);
-export default async function Admin() {
+export default async function Admin({ searchParams }) {
+  const { m } = await searchParams;
   const { lang, t } = await getT();
   const ok = hasDb && (await session('admin')) !== null;
-  if (!ok) return (<><Header lang={lang} title="Admin" />
-    {!process.env.ADMIN_PASSWORD && <div className="note err">{t('അഡ്മിൻ പാസ്‌വേഡ് ഇതുവരെ സെറ്റ് ചെയ്തിട്ടില്ല.', 'Admin password is not set yet.')}</div>}
-    <form className="sec" action={adminLogin}><input className="f" name="pass" type="password" required placeholder={t('പാസ്‌വേഡ്', 'Password')} /><button className="btn g">{t('ലോഗിൻ', 'Log in')}</button></form></>);
+  if (!ok) {
+    const first = hasDb && !process.env.ADMIN_PASSWORD && !(await q(`select 1 from settings where key='admin'`)).length;
+    return (<><Header lang={lang} title="Admin" /><Msg m={m} t={t} />
+      {!hasDb && <div className="note err">{t('ഡാറ്റാബേസ് ഇതുവരെ ബന്ധിപ്പിച്ചിട്ടില്ല.', 'The database is not connected yet.')}</div>}
+      <form className="sec" action={first ? adminSetup : adminLogin}>
+        {first && <h2>{t('ആദ്യമായി: അഡ്മിൻ പാസ്‌വേഡ് ഉണ്ടാക്കൂ', 'First time: create the admin password')}</h2>}
+        <input className="f" name="pass" type="password" required minLength={first ? 10 : undefined} autoComplete={first ? 'new-password' : 'current-password'} placeholder={first ? t('പുതിയ പാസ്‌വേഡ് (10+ അക്ഷരം)', 'New password (10+ characters)') : t('പാസ്‌വേഡ്', 'Password')} />
+        <button className="btn g">{first ? t('സേവ് ചെയ്യൂ', 'Save') : t('ലോഗിൻ', 'Log in')}</button></form></>);
+  }
   const pct = await commission();
   const sellers = await q(`select * from sellers order by (status='pending') desc, created desc limit 100`);
   const products = await q(`select p.id,p.name,p.status,p.video,p.amount,s.shop from products p join sellers s on s.id=p.seller_id order by (p.status='pending') desc, p.created desc limit 100`);

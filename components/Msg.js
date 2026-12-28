@@ -3,6 +3,7 @@ const M = {
   bad: ['വിവരങ്ങൾ ശരിയായി പൂരിപ്പിക്കൂ (പാസ്‌വേഡ് കുറഞ്ഞത് 8 അക്ഷരം).', 'Please check the details (password: 8+ characters).'],
   exists: ['ഈ ഫോൺ നമ്പർ നേരത്തെ രജിസ്റ്റർ ചെയ്തിട്ടുണ്ട്.', 'This phone number is already registered.'],
   login: ['ഫോൺ നമ്പർ അല്ലെങ്കിൽ പാസ്‌വേഡ് തെറ്റാണ്.', 'Wrong phone number or password.'],
+  short: ['പാസ്‌വേഡ് കുറഞ്ഞത് 10 അക്ഷരം വേണം.', 'Password needs 10+ characters.'],
   wait: ['അംഗീകാരം കിട്ടിയശേഷം ഉൽപ്പന്നം ചേർക്കാം.', 'You can add products after approval.'],
   video: ['YouTube ലിങ്ക് ശരിയല്ല.', 'That is not a YouTube link.'],
   fssai: ['ഭക്ഷണ സാധനങ്ങൾക്ക് FSSAI നമ്പർ വേണം.', 'Food items need an FSSAI number.'],

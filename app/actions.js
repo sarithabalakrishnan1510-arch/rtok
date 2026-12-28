@@ -108,8 +108,18 @@ export async function complain(f) {
   back(`/track?code=${encodeURIComponent(code)}&phone=${ph}`, 'saved');
 }
 
+// the owner sets the password on the first visit; only its hash is stored
+export async function adminSetup(f) {
+  const pass = String(f.get('pass') || '');
+  if (!hasDb || process.env.ADMIN_PASSWORD || pass.length < 10 || pass.length > 100) back('/admin', 'short');
+  const r = await q(`insert into settings(key,value) values('admin',$1) on conflict(key) do nothing returning key`, [hashPass(pass)]);
+  if (!r.length) back('/admin', 'login');
+  await setSession('admin', 1); redirect('/admin');
+}
 export async function adminLogin(f) {
-  if (!adminPassOk(String(f.get('pass') || ''))) { await new Promise((r) => setTimeout(r, 1500)); back('/admin', 'login'); }
+  const pass = String(f.get('pass') || '').slice(0, 100);
+  const [a] = hasDb && !process.env.ADMIN_PASSWORD ? await q(`select value from settings where key='admin'`) : [];
+  if (!(a ? checkPass(pass, a.value) : adminPassOk(pass))) { await new Promise((r) => setTimeout(r, 1500)); back('/admin', 'login'); }
   await setSession('admin', 1); redirect('/admin');
 }
 export async function adminSet(f) {
