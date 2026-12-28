@@ -1,9 +1,14 @@
 'use client';
 import { useEffect, useState } from 'react';
-export default function Cart({ action, L, saved, needLogin, google }) {
+import AddrFields from './AddrFields';
+export default function Cart({ action, L, saved, A, needLogin, google }) {
   const [items, setItems] = useState(null);
   const [pay, setPay] = useState('cod');
-  const [addr, setAddr] = useState(!!saved);
+  const [addr, setAddr] = useState(saved.length > 0);
+  const [sel, setSel] = useState(0);
+  const [edit, setEdit] = useState(false);
+  const cur = saved[sel];
+  const closed = !!(cur && cur.house && cur.area && cur.city && cur.district) && !edit;
   const [ask, setAsk] = useState(false);
   const openAddr = () => (needLogin ? setAsk(true) : setAddr(true));
   useEffect(() => { try { setItems(JSON.parse(localStorage.getItem('rtokCart')) || []); } catch { setItems([]); } }, []);
@@ -23,10 +28,11 @@ export default function Cart({ action, L, saved, needLogin, google }) {
           <div className="row" style={{ justifyContent: 'flex-start', gap: 12 }}><button type="button" className="qb" aria-label={L.less} onClick={() => qty(i, -1)}>−</button><b>{i.qty}</b><button type="button" className="qb" aria-label={L.more} onClick={() => qty(i, 1)}>+</button></div></div></div></div>))}
       <div className="sec"><h2>{L.addr}</h2>
         {!addr ? <button type="button" className="dashed" onClick={openAddr}>+ {L.addAddr}</button> : <>
-          <input className="f" name="buyer" defaultValue={saved?.buyer} required placeholder={L.name} autoComplete="name" />
-          <input className="f" name="phone" defaultValue={saved?.phone} required placeholder={L.phone} inputMode="numeric" autoComplete="tel" />
-          <textarea className="f" name="address" defaultValue={saved?.address} required placeholder={L.address} rows={3} autoComplete="street-address" />
-          <input className="f" name="pincode" defaultValue={saved?.pincode} required placeholder={L.pin} inputMode="numeric" pattern="\d{6}" maxLength={6} />
+          {saved.length > 0 && <div className="pickaddr">{saved.map((a, i) => <button type="button" key={a.id} className={sel === i ? 'on' : ''} onClick={() => { setSel(i); setEdit(false); }}>
+              <b>{sel === i ? '◉' : '○'} {Object.fromEntries(A.types)[a.type]} · {a.buyer}</b><span>{a.address} – {a.pincode}</span></button>)}
+            {saved.length < 4 && <button type="button" className={sel === -1 ? 'on' : ''} onClick={() => { setSel(-1); setEdit(false); }}><b>{L.fresh}</b></button>}</div>}
+          {closed && <button type="button" className="linkbtn" onClick={() => setEdit(true)}>✎ {L.edit}</button>}
+          <div key={sel} className="addrform" style={closed ? { display: 'none' } : undefined}><AddrFields a={cur} L={A} /></div>
           <input className="f" name="note" maxLength={200} placeholder={L.note} />
         </>}
       </div>

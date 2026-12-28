@@ -7,6 +7,7 @@ import { hashPass, checkPass, setSession, session, clearSession, adminPassOk } f
 import { getProduct, commission } from '../lib/data';
 import { customer, addresses } from '../lib/customer';
 import { clientId } from '../lib/google';
+import { TYPES, MAX_ADDRESSES } from '../lib/address';
 import { CATS, DISTRICTS, FOOD, clean, int, phone, youtubeId, json } from '../lib/util';
 
 const back = (path, msg) => redirect(path + (path.includes('?') ? '&' : '?') + 'm=' + msg);
@@ -72,18 +73,44 @@ export async function ship(f) {
   back('/seller', 'saved');
 }
 
-async function saveAddress(cid, buyer, ph, address, pin) {
-  // the newest one is used on the home page and in the cart, so re-using an old address moves it to the front
-  await q('delete from addresses where customer_id=$1 and buyer=$2 and phone=$3 and address=$4 and pincode=$5', [cid, buyer, ph, address, pin]);
-  await q('insert into addresses(customer_id,buyer,phone,address,pincode) values($1,$2,$3,$4,$5)', [cid, buyer, ph, address, pin]);
+const addrFrom = (f) => {
+  const a = { type: clean(f.get('type'), 10), buyer: clean(f.get('buyer'), 80), phone: phone(f.get('phone')), house: clean(f.get('house'), 80), street: clean(f.get('street'), 100),
+    area: clean(f.get('area'), 80), landmark: clean(f.get('landmark'), 80), city: clean(f.get('city'), 60), district: clean(f.get('district'), 30), pincode: clean(f.get('pincode'), 6) };
+  if (!TYPES.some((x) => x[0] === a.type)) a.type = 'home';
+  if (!a.buyer || !a.phone || !a.house || !a.area || !a.city || !DISTRICTS.includes(a.district) || !/^\d{6}$/.test(a.pincode)) return null;
+  a.address = [a.house, a.street, a.area, a.landmark && `Near ${a.landmark}`, a.city, a.district].filter(Boolean).join(', ');
+  return a;
+};
+const COLS = ['type', 'buyer', 'phone', 'house', 'street', 'area', 'landmark', 'city', 'district', 'pincode', 'address'];
+// the newest "created" one is used on the home page and in the cart
+async function saveAddress(cid, a, id) {
+  const list = await addresses(cid);
+  const old = list.find((x) => x.id === id) || list.find((x) => x.buyer === a.buyer && x.phone === a.phone && x.address === a.address && x.pincode === a.pincode);
+  const vals = COLS.map((c) => a[c]);
+  if (old) await q(`update addresses set ${COLS.map((c, i) => `${c}=$${i + 1}`).join(', ')}${id ? '' : ', created=now()'} where id=$${COLS.length + 1} and customer_id=$${COLS.length + 2}`, [...vals, old.id, cid]);
+  else if (list.length < MAX_ADDRESSES) await q(`insert into addresses(${COLS.join(',')},customer_id) values(${COLS.map((c, i) => `$${i + 1}`).join(',')},$${COLS.length + 1})`, [...vals, cid]);
+  else return false;
+  return true;
 }
-export async function addAddress(f) {
+export async function saveAddressForm(f) {
   const me = await customer();
   if (!me) redirect('/account');
-  const buyer = clean(f.get('buyer'), 80), ph = phone(f.get('phone')), address = clean(f.get('address'), 400), pin = clean(f.get('pincode'), 6);
-  if (!buyer || !ph || !address || !/^\d{6}$/.test(pin) || (await addresses(me.id)).length >= 10) back('/account/addresses', 'bad');
-  await saveAddress(me.id, buyer, ph, address, pin);
+  const a = addrFrom(f);
+  if (!a || !(await saveAddress(me.id, a, int(f.get('id') || 0, 1, 2e9)))) back('/account/addresses', 'bad');
   back('/account/addresses', 'saved');
+}
+export async function useAddress(f) {
+  const me = await customer();
+  if (me) await q('update addresses set created=now() where id=$1 and customer_id=$2', [int(f.get('id'), 1, 2e9), me.id]);
+  revalidatePath('/account/addresses');
+}
+export async function savePhoto(f) {
+  const me = await customer();
+  if (!me) redirect('/account');
+  const raw = String(f.get('photo') || ''), m = raw.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
+  if (raw && (!m || m[1].length > 300000)) back('/account', 'bad');
+  await q('update customers set photo=$1, photo_v=$2 where id=$3', [m ? m[1] : '', m ? (me.photo_v % 1e9) + 1 : 0, me.id]);
+  revalidatePath('/', 'layout');
 }
 export async function delAddress(f) {
   const me = await customer();
@@ -95,9 +122,10 @@ export async function custLogout() { await clearSession('cust'); redirect('/acco
 // prices are always recalculated here; nothing from the browser is trusted except product id and quantity
 export async function placeOrder(f) {
   if (!hasDb) back('/cart', 'nodb');
-  const buyer = clean(f.get('buyer'), 80), ph = phone(f.get('phone')), address = clean(f.get('address'), 400), pin = clean(f.get('pincode'), 6);
+  const a = addrFrom(f);
   let items = []; try { items = JSON.parse(String(f.get('items'))).slice(0, 20); } catch {}
-  if (!buyer || !ph || !address || !/^\d{6}$/.test(pin) || !items.length) back('/cart', 'bad');
+  if (!a || !items.length) back('/cart', 'bad');
+  const { buyer, phone: ph, address, pincode: pin } = a;
   const me = await customer();
   if (!me && clientId()) back('/cart', 'needlogin');
   const pct = await commission(), codes = [], note = clean(f.get('note'), 200);
@@ -115,7 +143,7 @@ export async function placeOrder(f) {
     codes.push(code);
   }
   if (!codes.length) back('/cart', 'stock');
-  if (me) await saveAddress(me.id, buyer, ph, address, pin);
+  if (me) await saveAddress(me.id, a);
   redirect(`/track?placed=${codes.join(',')}`);
 }
 export async function addReview(f) {
