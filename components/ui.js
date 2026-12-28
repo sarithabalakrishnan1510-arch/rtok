@@ -4,12 +4,15 @@ import { cat } from '../lib/util';
 import Heart from './Heart';
 import AddBtn from './AddBtn';
 import Icon from './icons';
+import { customer } from '../lib/customer';
 export async function Header({ title, back = '/', lang, children, cartLink }) {
+  const me = await customer();
+  const first = me ? (me.name || me.email).trim().split(/[\s@]+/)[0] : '';
   return (<>
     <header className="head">
       <div className="row">
         {title ? <div className="row"><a className="round" href={back} aria-label="Back"><Icon d="back" c="#fff" /></a><strong>{title}</strong></div> : <a href="/" className="brand">RT<b>O</b>K</a>}
-        <div className="row"><LangToggle lang={lang} />{cartLink && <a href="/cart" className="cartbtn" aria-label="Cart"><Icon d="cart" s={22} w={2} /></a>}</div>
+        <div className="row"><LangToggle lang={lang} /><a href="/account" className="hacc">{me ? <i>{first.charAt(0).toUpperCase()}</i> : <Icon d="user" s={18} c="#fff" />}<span>{me ? first : lang === 'en' ? 'Login' : 'ലോഗിൻ'}</span></a>{cartLink && <a href="/cart" className="cartbtn" aria-label="Cart"><Icon d="cart" s={22} w={2} /></a>}</div>
       </div>
       {children}
     </header>
