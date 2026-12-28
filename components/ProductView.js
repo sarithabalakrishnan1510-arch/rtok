@@ -7,7 +7,6 @@ export function Share({ label, title }) { return <button type="button" className
 export default function ProductView({ p, bg, art, children, L }) {
   const [g, setG] = useState(0);
   const [w, setW] = useState(0);
-  const [pin, setPin] = useState(''); const [pinMsg, setPinMsg] = useState(L.pinHint);
   const [added, setAdded] = useState(false);
   const v = p.sizes[w], off = v.mrp > v.price ? Math.round((1 - v.price / v.mrp) * 100) : 0;
   const add = () => {
@@ -21,7 +20,7 @@ export default function ProductView({ p, bg, art, children, L }) {
     <div style={{ position: 'relative', background: bg }}>
       <div className="ph" style={{ aspectRatio: '1' }}>
         {g === 'v' ? <iframe style={{ width: '100%', height: '100%', border: 0 }} src={`https://www.youtube-nocookie.com/embed/${p.video}?playsinline=1&rel=0`} allow="encrypted-media; fullscreen" title={p.name} />
-          : p.photos ? <img src={`/img/${p.id}/${g}`} alt={p.name} /> : art}
+          : p.img ? <img src={p.img} alt={p.name} /> : p.photos ? <img src={`/img/${p.id}/${g}`} alt={p.name} /> : art}
       </div>
       {off > 0 && g !== 'v' && <span className="badge">{off}% {L.off}</span>}
       {g !== 'v' && <div style={{ position: 'absolute', right: 12, top: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -40,10 +39,6 @@ export default function ProductView({ p, bg, art, children, L }) {
       </div>
       {p.sizes[0].unit && <div className="sec"><h2>{L.size}</h2><div className="row" style={{ justifyContent: 'flex-start' }}>{p.sizes.map((s, i) => <button key={i} type="button" className={'chip' + (w === i ? ' on' : '')} onClick={() => { setW(i); setAdded(false); }}>{s.unit}</button>)}</div></div>}
       <div className="sec"><div className="four">{[['cash', L.f1], ['truck', L.f2], ['shield', L.f3], ['home', L.f4]].map(([d, l]) => <div key={d}><i><Icon d={d} /></i><span>{l}</span></div>)}</div></div>
-      <div className="sec"><h2>{L.dh}</h2>
-        <div className="row"><input className="f" aria-label={L.pin} placeholder={L.pin} inputMode="numeric" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} />
-          <button type="button" className="btn g" style={{ borderRadius: 12, minHeight: 46 }} onClick={() => setPinMsg(/^[1-9]\d{5}$/.test(pin) ? L.pinOk : L.pinBad)}>{L.chk}</button></div>
-        <div className="mut">{pinMsg}</div></div>
       {children}
     </div>
     <div className="foot two buybar">

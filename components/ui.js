@@ -2,6 +2,7 @@ import LangToggle from './LangToggle';
 import { hasDb } from '../lib/db';
 import { cat } from '../lib/util';
 import Heart from './Heart';
+import AddBtn from './AddBtn';
 import Icon from './icons';
 export async function Header({ title, back = '/', lang, children, cartLink }) {
   return (<>
@@ -21,13 +22,21 @@ export function Art({ category, size = 64 }) {
 }
 export const off = (p) => (p.mrp > p.price ? Math.round((1 - p.price / p.mrp) * 100) : 0);
 export function ProductCard({ p, t }) {
-  return (<a className="card" href={`/product/${p.id}`}>
-    <div className="ph" style={{ background: cat(p.category)[3] }}>{p.photos ? <img src={`/img/${p.id}/0`} alt={p.name} loading="lazy" /> : <Art category={p.category} />}<span style={{ position: 'absolute', right: 8, top: 8 }}><Heart id={p.id} label={t('ഇഷ്ടപ്പെട്ടവയിൽ ചേർക്കൂ', 'Add to wishlist')} /></span></div>
-    <div className="body">
-      <div className="mut one">{p.name}</div>
-      <div><span className="price">₹{p.price}</span> {off(p) > 0 && <><s className="mut">₹{p.mrp}</s> <span className="off">{off(p)}% {t('കുറവ്', 'off')}</span></>}</div>
-      <div className="mut one">{p.district} · {t('ഡെലിവറി', 'Delivery')} ₹{p.ship}</div>
-      {p.reviews > 0 && <div><span className="star">{p.rating} ★</span> <span className="mut">({p.reviews})</span></div>}
-    </div>
-  </a>);
+  const can = p.made_to_order || p.stock > 0;
+  const v = p.sizes[0];
+  const item = p.sample ? null : { id: p.id, size: 0, name: p.name, unit: v.unit, price: v.price, mrp: v.mrp, ship: p.ship, photo: p.photos > 0 };
+  return (<div className="card">
+    <a href={`/product/${p.id}`}>
+      <div className="ph" style={{ background: cat(p.category)[3] }}>{p.img ? <img src={p.img} alt={p.name} /> : p.photos ? <img src={`/img/${p.id}/0`} alt={p.name} loading="lazy" /> : <Art category={p.category} />}
+        {off(p) > 0 && <span className="tag">{off(p)}% {t('കുറവ്', 'off')}</span>}{p.sample && <span className="smp">{t('സാമ്പിൾ', 'Sample')}</span>}</div>
+      <div className="body">
+        <div className="name">{p.name}</div>
+        <div><span className="price">₹{p.price}</span> {off(p) > 0 && <s className="mut">₹{p.mrp}</s>}</div>
+        {p.reviews > 0 && <div><span className="star">{p.rating} ★</span> <span className="mut">({p.reviews})</span></div>}
+      </div>
+    </a>
+    <span className="wish"><Heart id={p.id} label={t('ഇഷ്ടപ്പെട്ടവയിൽ ചേർക്കൂ', 'Add to wishlist')} /></span>
+    {p.sample || can ? <AddBtn item={item} L={{ add: t('കാർട്ടിൽ ചേർക്കൂ', 'Add to cart'), added: t('✓ ചേർത്തു', '✓ Added'), sample: t('സാമ്പിൾ – ഓർഡർ ഇല്ല', 'Sample only') }} />
+      : <button type="button" className="addbtn" disabled>{t('തീർന്നു', 'Sold out')}</button>}
+  </div>);
 }

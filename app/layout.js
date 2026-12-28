@@ -10,7 +10,7 @@ export default async function Layout({ children }) {
       <head><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Manjari:wght@400;700&display=swap" /></head>
       <body>
         <div className="app">{children}
-          <Nav labels={[t('ഹോം', 'Home'), t('കട', 'Shop'), t('വിൽക്കാം', 'Sell')]} />
+          <Nav labels={[t('ഹോം', 'Home'), t('കടകൾ', 'Shops'), t('കാർട്ട്', 'Cart')]} />
         </div>
       </body>
     </html>
