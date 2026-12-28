@@ -1,0 +1,127 @@
+'use server';
+import crypto from 'node:crypto';
+import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
+import { q, hasDb } from '../lib/db';
+import { hashPass, checkPass, setSession, session, clearSession, adminPassOk } from '../lib/auth';
+import { getProduct, commission } from '../lib/data';
+import { CATS, DISTRICTS, FOOD, clean, int, phone, youtubeId, json } from '../lib/util';
+
+const back = (path, msg) => redirect(path + (path.includes('?') ? '&' : '?') + 'm=' + msg);
+const need = async (role, path) => { const id = await session(role); if (id === null) redirect(path); return id; };
+
+export async function register(f) {
+  if (!hasDb) back('/seller', 'nodb');
+  const name = clean(f.get('name'), 80), shop = clean(f.get('shop'), 80), ph = phone(f.get('phone')), pass = String(f.get('pass') || '');
+  const district = clean(f.get('district')), place = clean(f.get('place'), 80);
+  if (!name || !shop || !ph || pass.length < 8 || pass.length > 100 || !DISTRICTS.includes(district) || !place) back('/seller', 'bad');
+  const r = await q(`insert into sellers(name,shop,phone,pass,district,place,fssai,gst,story) values($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict(phone) do nothing returning id`,
+    [name, shop, ph, hashPass(pass), district, place, clean(f.get('fssai'), 20), clean(f.get('gst'), 20), clean(f.get('story'), 600)]);
+  if (!r.length) back('/seller', 'exists');
+  await setSession('seller', r[0].id); redirect('/seller');
+}
+export async function login(f) {
+  if (!hasDb) back('/seller', 'nodb');
+  const [s] = await q('select id, pass from sellers where phone=$1', [phone(f.get('phone'))]);
+  if (!s || !checkPass(String(f.get('pass') || '').slice(0, 100), s.pass)) { await new Promise((r) => setTimeout(r, 800)); back('/seller', 'login'); }
+  await setSession('seller', s.id); redirect('/seller');
+}
+export async function logout() { await clearSession('seller'); redirect('/seller'); }
+
+export async function addProduct(f) {
+  const sid = await need('seller', '/seller');
+  const [s] = await q('select status, fssai from sellers where id=$1', [sid]);
+  if (s?.status !== 'live') back('/seller', 'wait');
+  const name = clean(f.get('name'), 80), category = clean(f.get('category')), unit = clean(f.get('unit'), 30), description = clean(f.get('description'), 1500);
+  const amount = int(f.get('amount'), 1, 100000), ship = int(f.get('ship'), 0, 5000), mrp = int(f.get('mrp') || 0, 0, 200000), stock = int(f.get('stock') || 0, 0, 10000);
+  const link = clean(f.get('video'), 200), video = youtubeId(link);
+  const sizes = [];
+  for (const i of [2, 3]) {
+    const u = clean(f.get('unit' + i), 30), a = int(f.get('amount' + i) || 0, 0, 100000), m = int(f.get('mrp' + i) || 0, 0, 200000);
+    if (u && a && m !== null) sizes.push({ unit: u, amount: a, mrp: m });
+  }
+  if (sizes.length && !unit) back('/seller', 'bad');
+  const specs = JSON.stringify({ ingredients: clean(f.get('ingredients'), 200), pack: clean(f.get('pack'), 80), best: clean(f.get('best'), 80) });
+  if (!name || !CATS.some((c) => c[0] === category) || amount === null || ship === null || mrp === null || stock === null) back('/seller', 'bad');
+  if (link && !video) back('/seller', 'video');
+  if (FOOD.includes(category) && !s.fssai) back('/seller', 'fssai');
+  const photos = [];
+  for (const d of f.getAll('photo').slice(0, 3)) {
+    const m = String(d).match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
+    if (m && m[1].length < 900000) photos.push(m[1]);
+  }
+  if (!photos.length) back('/seller', 'photo');
+  const [p] = await q(`insert into products(seller_id,name,category,unit,amount,mrp,ship,stock,made_to_order,description,video,sizes,specs) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
+    [sid, name, category, unit, amount, mrp, ship, stock, f.get('mto') === 'on', description, video, JSON.stringify(sizes), specs]);
+  for (let i = 0; i < photos.length; i++) await q(`insert into photos(product_id,n,mime,data) values($1,$2,'image/jpeg',$3)`, [p.id, i, photos[i]]);
+  back('/seller', 'added');
+}
+export async function setStock(f) {
+  const sid = await need('seller', '/seller');
+  const stock = int(f.get('stock'), 0, 10000);
+  if (stock !== null) await q('update products set stock=$1 where id=$2 and seller_id=$3', [stock, int(f.get('id'), 1, 2e9), sid]);
+  revalidatePath('/seller');
+}
+export async function ship(f) {
+  const sid = await need('seller', '/seller');
+  const courier = clean(f.get('courier'), 60), tracking = clean(f.get('tracking'), 60);
+  if (!courier || !tracking) back('/seller', 'bad');
+  await q(`update orders set courier=$1, tracking=$2, status='shipped' where id=$3 and seller_id=$4 and status in ('new','shipped')`, [courier, tracking, int(f.get('id'), 1, 2e9), sid]);
+  back('/seller', 'saved');
+}
+
+// prices are always recalculated here; nothing from the browser is trusted except product id and quantity
+export async function placeOrder(f) {
+  if (!hasDb) back('/cart', 'nodb');
+  const buyer = clean(f.get('buyer'), 80), ph = phone(f.get('phone')), address = clean(f.get('address'), 400), pin = clean(f.get('pincode'), 6);
+  let items = []; try { items = JSON.parse(String(f.get('items'))).slice(0, 20); } catch {}
+  if (!buyer || !ph || !address || !/^\d{6}$/.test(pin) || !items.length) back('/cart', 'bad');
+  const pct = await commission(), codes = [], note = clean(f.get('note'), 200);
+  for (const it of items) {
+    const p = await getProduct(int(it.id, 1, 2e9)); const qty = int(it.qty, 1, 20);
+    const v = p?.sizes[int(it.size || 0, 0, 2) ?? 9];
+    if (!p || !v || qty === null) continue;
+    if (!p.made_to_order) {
+      const r = await q('update products set stock=stock-$1 where id=$2 and stock>=$1 returning id', [qty, p.id]);
+      if (!r.length) continue;
+    }
+    const code = 'RT' + crypto.randomBytes(4).toString('hex').toUpperCase();
+    await q(`insert into orders(code,seller_id,product_id,qty,price,ship,commission,buyer,phone,address,pincode,unit,note) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      [code, p.seller_id, p.id, qty, v.price, p.ship, (v.price - v.amount) * qty, buyer, ph, address, pin, v.unit, note]);
+    codes.push(code);
+  }
+  if (!codes.length) back('/cart', 'stock');
+  redirect(`/track?placed=${codes.join(',')}`);
+}
+export async function addReview(f) {
+  const code = clean(f.get('code'), 20).toUpperCase(), ph = phone(f.get('phone')), stars = int(f.get('stars'), 1, 5);
+  const [o] = hasDb ? await q(`select id, product_id, buyer from orders where code=$1 and phone=$2 and status='delivered'`, [code, ph]) : [];
+  if (!o || stars === null) back('/track', 'bad');
+  await q('insert into reviews(order_id,product_id,stars,body,name) values($1,$2,$3,$4,$5) on conflict(order_id) do nothing', [o.id, o.product_id, stars, clean(f.get('body'), 500), o.buyer.split(' ')[0]]);
+  back('/track', 'thanks');
+}
+
+export async function complain(f) {
+  const code = clean(f.get('code'), 20).toUpperCase(), ph = phone(f.get('phone')), text = clean(f.get('text'), 600);
+  if (!hasDb || !text) back('/track', 'bad');
+  await q(`update orders set complaint=$1 where code=$2 and phone=$3 and status in ('shipped','delivered')`, [text, code, ph]);
+  back(`/track?code=${encodeURIComponent(code)}&phone=${ph}`, 'saved');
+}
+
+export async function adminLogin(f) {
+  if (!adminPassOk(String(f.get('pass') || ''))) { await new Promise((r) => setTimeout(r, 1500)); back('/admin', 'login'); }
+  await setSession('admin', 1); redirect('/admin');
+}
+export async function adminSet(f) {
+  await need('admin', '/admin');
+  const kind = f.get('kind'), id = int(f.get('id'), 1, 2e9), to = clean(f.get('to'), 20);
+  if (kind === 'seller' && ['live', 'blocked'].includes(to)) await q('update sellers set status=$1 where id=$2', [to, id]);
+  if (kind === 'product' && ['live', 'blocked'].includes(to)) await q('update products set status=$1 where id=$2', [to, id]);
+  if (kind === 'order' && ['delivered', 'cancelled'].includes(to)) {
+    const [o] = await q(`update orders set status=$1 where id=$2 and status in ('new','shipped') returning product_id, qty`, [to, id]);
+    if (o && to === 'cancelled') await q('update products set stock=stock+$1 where id=$2 and not made_to_order', [o.qty, o.product_id]);
+  }
+  if (kind === 'paid') await q('update orders set paid=true where id=$1', [id]);
+  if (kind === 'commission') { const n = int(to, 0, 50); if (n !== null) await q(`insert into settings(key,value) values('commission',$1) on conflict(key) do update set value=$1`, [String(n)]); }
+  revalidatePath('/admin');
+}

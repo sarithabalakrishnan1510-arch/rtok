@@ -1,0 +1,18 @@
+import './globals.css';
+import { getT } from '../lib/i18n';
+import Nav from '../components/Nav';
+export const metadata = { title: 'RTOK – Real Taste of Kerala', description: 'കേരളത്തിലെ വീട്ടിൽ ഉണ്ടാക്കിയ ഉൽപ്പന്നങ്ങൾ' };
+export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#123A35' };
+export default async function Layout({ children }) {
+  const { lang, t } = await getT();
+  return (
+    <html lang={lang}>
+      <head><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Manjari:wght@400;700&display=swap" /></head>
+      <body>
+        <div className="app">{children}
+          <Nav labels={[t('ഹോം', 'Home'), t('കട', 'Shop'), t('വിൽക്കാം', 'Sell')]} />
+        </div>
+      </body>
+    </html>
+  );
+}
