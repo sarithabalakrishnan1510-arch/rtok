@@ -5,6 +5,8 @@ import { revalidatePath } from 'next/cache';
 import { q, hasDb } from '../lib/db';
 import { hashPass, checkPass, setSession, session, clearSession, adminPassOk } from '../lib/auth';
 import { getProduct, commission } from '../lib/data';
+import { customer, addresses } from '../lib/customer';
+import { clientId } from '../lib/google';
 import { CATS, DISTRICTS, FOOD, clean, int, phone, youtubeId, json } from '../lib/util';
 
 const back = (path, msg) => redirect(path + (path.includes('?') ? '&' : '?') + 'm=' + msg);
@@ -70,12 +72,34 @@ export async function ship(f) {
   back('/seller', 'saved');
 }
 
+async function saveAddress(cid, buyer, ph, address, pin) {
+  // the newest one is used on the home page and in the cart, so re-using an old address moves it to the front
+  await q('delete from addresses where customer_id=$1 and buyer=$2 and phone=$3 and address=$4 and pincode=$5', [cid, buyer, ph, address, pin]);
+  await q('insert into addresses(customer_id,buyer,phone,address,pincode) values($1,$2,$3,$4,$5)', [cid, buyer, ph, address, pin]);
+}
+export async function addAddress(f) {
+  const me = await customer();
+  if (!me) redirect('/account');
+  const buyer = clean(f.get('buyer'), 80), ph = phone(f.get('phone')), address = clean(f.get('address'), 400), pin = clean(f.get('pincode'), 6);
+  if (!buyer || !ph || !address || !/^\d{6}$/.test(pin) || (await addresses(me.id)).length >= 10) back('/account/addresses', 'bad');
+  await saveAddress(me.id, buyer, ph, address, pin);
+  back('/account/addresses', 'saved');
+}
+export async function delAddress(f) {
+  const me = await customer();
+  if (me) await q('delete from addresses where id=$1 and customer_id=$2', [int(f.get('id'), 1, 2e9), me.id]);
+  revalidatePath('/account/addresses');
+}
+export async function custLogout() { await clearSession('cust'); redirect('/account'); }
+
 // prices are always recalculated here; nothing from the browser is trusted except product id and quantity
 export async function placeOrder(f) {
   if (!hasDb) back('/cart', 'nodb');
   const buyer = clean(f.get('buyer'), 80), ph = phone(f.get('phone')), address = clean(f.get('address'), 400), pin = clean(f.get('pincode'), 6);
   let items = []; try { items = JSON.parse(String(f.get('items'))).slice(0, 20); } catch {}
   if (!buyer || !ph || !address || !/^\d{6}$/.test(pin) || !items.length) back('/cart', 'bad');
+  const me = await customer();
+  if (!me && clientId()) back('/cart', 'needlogin');
   const pct = await commission(), codes = [], note = clean(f.get('note'), 200);
   for (const it of items) {
     const p = await getProduct(int(it.id, 1, 2e9)); const qty = int(it.qty, 1, 20);
@@ -86,11 +110,12 @@ export async function placeOrder(f) {
       if (!r.length) continue;
     }
     const code = 'RT' + crypto.randomBytes(4).toString('hex').toUpperCase();
-    await q(`insert into orders(code,seller_id,product_id,qty,price,ship,commission,buyer,phone,address,pincode,unit,note) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-      [code, p.seller_id, p.id, qty, v.price, p.ship, (v.price - v.amount) * qty, buyer, ph, address, pin, v.unit, note]);
+    await q(`insert into orders(code,seller_id,product_id,qty,price,ship,commission,buyer,phone,address,pincode,unit,note,customer_id) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [code, p.seller_id, p.id, qty, v.price, p.ship, (v.price - v.amount) * qty, buyer, ph, address, pin, v.unit, note, me?.id ?? null]);
     codes.push(code);
   }
   if (!codes.length) back('/cart', 'stock');
+  if (me) await saveAddress(me.id, buyer, ph, address, pin);
   redirect(`/track?placed=${codes.join(',')}`);
 }
 export async function addReview(f) {

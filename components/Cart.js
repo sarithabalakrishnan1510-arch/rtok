@@ -1,9 +1,11 @@
 'use client';
 import { useEffect, useState } from 'react';
-export default function Cart({ action, L }) {
+export default function Cart({ action, L, saved, needLogin, google }) {
   const [items, setItems] = useState(null);
   const [pay, setPay] = useState('cod');
-  const [addr, setAddr] = useState(false);
+  const [addr, setAddr] = useState(!!saved);
+  const [ask, setAsk] = useState(false);
+  const openAddr = () => (needLogin ? setAsk(true) : setAddr(true));
   useEffect(() => { try { setItems(JSON.parse(localStorage.getItem('rtokCart')) || []); } catch { setItems([]); } }, []);
   const save = (x) => { setItems(x); try { localStorage.setItem('rtokCart', JSON.stringify(x)); } catch {} };
   if (items === null) return null;
@@ -20,11 +22,11 @@ export default function Cart({ action, L }) {
         <div><b style={{ fontSize: 14 }}>{i.name}{i.unit && ` · ${i.unit}`}</b><div className="price" style={{ fontSize: 20 }}>₹{i.price}</div>
           <div className="row" style={{ justifyContent: 'flex-start', gap: 12 }}><button type="button" className="qb" aria-label={L.less} onClick={() => qty(i, -1)}>−</button><b>{i.qty}</b><button type="button" className="qb" aria-label={L.more} onClick={() => qty(i, 1)}>+</button></div></div></div></div>))}
       <div className="sec"><h2>{L.addr}</h2>
-        {!addr ? <button type="button" className="dashed" onClick={() => setAddr(true)}>+ {L.addAddr}</button> : <>
-          <input className="f" name="buyer" required placeholder={L.name} autoComplete="name" />
-          <input className="f" name="phone" required placeholder={L.phone} inputMode="numeric" autoComplete="tel" />
-          <textarea className="f" name="address" required placeholder={L.address} rows={3} autoComplete="street-address" />
-          <input className="f" name="pincode" required placeholder={L.pin} inputMode="numeric" pattern="\d{6}" maxLength={6} />
+        {!addr ? <button type="button" className="dashed" onClick={openAddr}>+ {L.addAddr}</button> : <>
+          <input className="f" name="buyer" defaultValue={saved?.buyer} required placeholder={L.name} autoComplete="name" />
+          <input className="f" name="phone" defaultValue={saved?.phone} required placeholder={L.phone} inputMode="numeric" autoComplete="tel" />
+          <textarea className="f" name="address" defaultValue={saved?.address} required placeholder={L.address} rows={3} autoComplete="street-address" />
+          <input className="f" name="pincode" defaultValue={saved?.pincode} required placeholder={L.pin} inputMode="numeric" pattern="\d{6}" maxLength={6} />
           <input className="f" name="note" maxLength={200} placeholder={L.note} />
         </>}
       </div>
@@ -38,6 +40,8 @@ export default function Cart({ action, L }) {
         <div className="row" style={{ borderTop: '1px solid var(--ln)', paddingTop: 8, fontWeight: 800 }}><span>{L.total}</span><span>₹{goods + dl}</span></div></div>
     </div>
     <div className="foot buybar row" style={{ marginTop: 'auto' }}><span className="price" style={{ fontSize: 22 }}>₹{goods + dl}</span>
-      <button className="btn y" style={{ border: 0, padding: '0 34px' }} onClick={(e) => { if (!addr) { e.preventDefault(); setAddr(true); } }}>{L.order}</button></div>
+      <button className="btn y" style={{ border: 0, padding: '0 34px' }} onClick={(e) => { if (needLogin || !addr) { e.preventDefault(); openAddr(); } }}>{L.order}</button></div>
+    {ask && <div className="dim" onClick={() => setAsk(false)}><div className="sheet" role="dialog" aria-label={L.loginTitle} onClick={(e) => e.stopPropagation()}>
+      <u /><h3>{L.loginTitle}</h3><p>{L.loginWhy}</p>{google}<p className="s">{L.agree}</p><button type="button" className="later" onClick={() => setAsk(false)}>{L.later}</button></div></div>}
   </form>);
 }

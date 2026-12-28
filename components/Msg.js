@@ -11,6 +11,8 @@ const M = {
   added: ['ചേർത്തു. അംഗീകാരത്തിന് ശേഷം സൈറ്റിൽ വരും.', 'Added. It appears after approval.'],
   saved: ['സേവ് ചെയ്തു.', 'Saved.'],
   stock: ['ഈ ഉൽപ്പന്നം തീർന്നു.', 'Sorry, out of stock.'],
+  glogin: ['ലോഗിൻ നടന്നില്ല. വീണ്ടും ശ്രമിക്കൂ.', 'Sign-in did not work. Please try again.'],
+  needlogin: ['ഓർഡർ ചെയ്യാൻ ലോഗിൻ ചെയ്യൂ.', 'Please sign in to order.'],
   thanks: ['റിവ്യൂവിന് നന്ദി.', 'Thanks for the review.'],
 };
 export default function Msg({ m, t }) { if (!Object.hasOwn(M, m || '')) return null; return <div className={'note ' + (['added', 'saved', 'thanks'].includes(m) ? 'ok' : 'err')}>{t(...M[m])}</div>; }
