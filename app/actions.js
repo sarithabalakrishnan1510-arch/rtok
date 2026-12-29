@@ -9,21 +9,55 @@ import { customer, addresses } from '../lib/customer';
 import { clientId } from '../lib/google';
 import { notify, unsubscribe } from '../lib/push';
 import { TYPES, MAX_ADDRESSES } from '../lib/address';
-import { CATS, DISTRICTS, FOOD, clean, int, phone, youtubeId, json } from '../lib/util';
+import { sellerId } from '../lib/seller';
+import { allCats } from '../lib/cats';
+import { DISTRICTS, FOOD, SELLS, DOCS, clean, int, phone, youtubeId, json } from '../lib/util';
 
 const back = (path, msg) => redirect(path + (path.includes('?') ? '&' : '?') + 'm=' + msg);
-const need = async (role, path) => { const id = await session(role); if (id === null) redirect(path); return id; };
+const need = async (role, path) => { const id = role === 'seller' ? await sellerId() : await session(role); if (id === null) redirect(path); return id; };
 
+// returns { err } so that the long form keeps what was typed
 export async function register(f) {
-  if (!hasDb) back('/seller', 'nodb');
-  const name = clean(f.get('name'), 80), shop = clean(f.get('shop'), 80), ph = phone(f.get('phone')), pass = String(f.get('pass') || '');
-  const district = clean(f.get('district')), place = clean(f.get('place'), 80);
-  if (!name || !shop || !ph || pass.length < 8 || pass.length > 100 || !DISTRICTS.includes(district) || !place) back('/seller', 'bad');
-  const r = await q(`insert into sellers(name,shop,phone,pass,district,place,fssai,gst,story) values($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict(phone) do nothing returning id`,
-    [name, shop, ph, hashPass(pass), district, place, clean(f.get('fssai'), 20), clean(f.get('gst'), 20), clean(f.get('story'), 600)]);
-  if (!r.length) back('/seller', 'exists');
-  await setSession('seller', r[0].id);
-  await notify('admin', 1, { title: 'പുതിയ സെല്ലർ രജിസ്ട്രേഷൻ', body: `${shop} · ${place}, ${district}`, url: '/admin', tag: 'seller' + r[0].id });
+  if (!hasDb) return { err: 'nodb' };
+  const me = await customer();
+  if (!me) redirect('/seller');
+  if ((await q('select 1 from sellers where customer_id=$1', [me.id])).length) redirect('/seller');
+  const v = (k, max = 80) => clean(f.get(k), max);
+  const code = (k) => v(k, 40).replace(/[\s-]/g, '').toUpperCase();
+  const name = clean(me.name || me.email, 80), shop = v('shop'), ph = phone(f.get('phone')), wa = f.get('whatsapp') ? phone(f.get('whatsapp')) : '';
+  const cats = [...new Set(f.getAll('cats').map(String))].filter((k) => SELLS.some((c) => c[0] === k));
+  const other = cats.includes('other') ? v('other', 40) : '';
+  const house = v('house', 150), place = v('place'), district = v('district'), pincode = v('pincode', 6);
+  const pan = code('pan'), gstType = f.get('gstType') === 'enrol' ? 'enrol' : 'gstin', gst = code('gst'), fssai = code('fssai');
+  const accName = v('accName'), accNo = code('accNo'), accNo2 = code('accNo2'), ifsc = code('ifsc'), upi = v('upi');
+  if (!shop) return { err: 'shop' };
+  if (!ph || (f.get('whatsapp') && !wa)) return { err: 'phone' };
+  if (!cats.length || (cats.includes('other') && !other)) return { err: 'cats' };
+  if (!house || !place || !DISTRICTS.includes(district) || !/^\d{6}$/.test(pincode)) return { err: 'addr' };
+  if (!/^[A-Z]{5}\d{4}[A-Z]$/.test(pan)) return { err: 'pan' };
+  if (!/^[A-Z0-9]{15}$/.test(gst)) return { err: 'gst' };
+  const food = cats.some((c) => FOOD.includes(c));
+  if ((food && !fssai) || (fssai && !/^\d{14}$/.test(fssai))) return { err: 'fssai' };
+  if (!accName || !/^\d{9,18}$/.test(accNo)) return { err: 'acc' };
+  if (accNo !== accNo2) return { err: 'acc2' };
+  if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) return { err: 'ifsc' };
+  if (upi && !/^[\w.\-]{2,}@[A-Za-z][\w.\-]+$/.test(upi)) return { err: 'upi' };
+  const docs = {};
+  for (const k of DOCS) {
+    const m = String(f.get('doc_' + k) || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
+    if (m && m[1].length < 900000) docs[k] = m[1];
+  }
+  if (!docs.cheque || !docs.address || !docs.sign) return { err: 'docs' };
+  if (f.get('agree1') !== 'on' || f.get('agree2') !== 'on') return { err: 'agree' };
+  // one statement: the seller, the private details and the photos are saved together or not at all
+  const args = [name, shop, ph, district, place, fssai, gst, v('story', 600), me.id, wa, JSON.stringify(cats), other, house, pincode, pan, gstType, accName, accNo, ifsc, upi];
+  const rows = Object.entries(docs).map(([k, d]) => { args.push(k, d); return `($${args.length - 1}::text,$${args.length}::text)`; });
+  const r = await q(`with s as (insert into sellers(name,shop,phone,pass,district,place,fssai,gst,story,customer_id) values($1,$2,$3,'',$4,$5,$6,$7,$8,$9) on conflict do nothing returning id),
+    k as (insert into seller_kyc(seller_id,whatsapp,cats,other_cat,house,pincode,pan,gst_type,acc_name,acc_no,ifsc,upi) select id,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20 from s),
+    d as (insert into seller_docs(seller_id,kind,data) select s.id, x.kind, x.data from s, (values ${rows.join(',')}) as x(kind,data))
+    select id from s`, args);
+  if (!r.length) return { err: 'exists' };
+  await notify('admin', 1, { title: 'പുതിയ സെല്ലർ അപേക്ഷ', body: `${shop} · ${place}, ${district}`, url: '/admin', tag: 'seller' + r[0].id });
   redirect('/seller');
 }
 export async function login(f) {
@@ -48,7 +82,7 @@ export async function addProduct(f) {
   }
   if (sizes.length && !unit) back('/seller', 'bad');
   const specs = JSON.stringify({ ingredients: clean(f.get('ingredients'), 200), pack: clean(f.get('pack'), 80), best: clean(f.get('best'), 80) });
-  if (!name || !CATS.some((c) => c[0] === category) || amount === null || ship === null || mrp === null || stock === null) back('/seller', 'bad');
+  if (!name || !(await allCats()).some((c) => c[0] === category) || amount === null || ship === null || mrp === null || stock === null) back('/seller', 'bad');
   if (link && !video) back('/seller', 'video');
   if (FOOD.includes(category) && !s.fssai) back('/seller', 'fssai');
   const photos = [];
@@ -124,7 +158,7 @@ export async function delAddress(f) {
   if (me) await q('delete from addresses where id=$1 and customer_id=$2', [int(f.get('id'), 1, 2e9), me.id]);
   revalidatePath('/account/addresses');
 }
-export async function custLogout() { await unsubscribe('cust'); await clearSession('cust'); redirect('/account'); }
+export async function custLogout() { await unsubscribe('seller'); await unsubscribe('cust'); await clearSession('seller'); await clearSession('cust'); redirect('/account'); }
 
 // prices are always recalculated here; nothing from the browser is trusted except product id and quantity
 export async function placeOrder(f) {
@@ -191,6 +225,11 @@ export async function adminSet(f) {
   if (kind === 'order' && ['delivered', 'cancelled'].includes(to)) {
     const [o] = await q(`update orders set status=$1 where id=$2 and status in ('new','shipped') returning product_id, qty`, [to, id]);
     if (o && to === 'cancelled') await q('update products set stock=stock+$1 where id=$2 and not made_to_order', [o.qty, o.product_id]);
+  }
+  if (kind === 'category') {
+    const ml = clean(f.get('ml'), 30);
+    if (ml) await q('insert into categories(ml,en) values($1,$2) on conflict(ml) do nothing', [ml, clean(f.get('en'), 30)]);
+    revalidatePath('/', 'layout');
   }
   if (kind === 'paid') await q('update orders set paid=true where id=$1', [id]);
   if (kind === 'commission') { const n = int(to, 0, 50); if (n !== null) await q(`insert into settings(key,value) values('commission',$1) on conflict(key) do update set value=$1`, [String(n)]); }

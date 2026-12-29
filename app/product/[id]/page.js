@@ -1,3 +1,4 @@
+import { customCats } from '../../../lib/cats';
 import { notFound } from 'next/navigation';
 import { getT } from '../../../lib/i18n';
 import { getProduct, listProducts } from '../../../lib/data';
@@ -20,8 +21,9 @@ export default async function Product({ params }) {
     dh: t('ഡെലിവറി', 'Delivery'), pin: t('പിൻകോഡ് നൽകൂ', 'Enter pincode'), chk: t('നോക്കൂ', 'Check'), pinHint: t('ഡെലിവറി ചാർജ് കാർട്ടിൽ കാണാം', 'Delivery charge is shown in the cart'), pinOk: t('അയക്കുമ്പോൾ ട്രാക്കിങ് നമ്പർ കിട്ടും. ഡെലിവറി ചാർജ് കാർട്ടിൽ കാണാം.', 'You get a tracking number when it ships. Delivery charge is shown in the cart.'), pinBad: t('6 അക്ക പിൻകോഡ് നൽകൂ', 'Enter a 6-digit pincode'),
     add: t('കാർട്ടിൽ ചേർക്കൂ', 'Add to cart'), added: t('✓ ചേർത്തു', '✓ Added'), buy: t('ഇപ്പോൾ വാങ്ങാം', 'Buy now'), out: p.sample ? t('സാമ്പിൾ – ഓർഡർ ഇല്ല', 'Sample only') : t('തീർന്നു', 'Sold out') };
   const data = { id: p.id, name: p.name, sizes: p.sizes.map(({ unit, price, mrp }) => ({ unit, price, mrp })), ship: p.ship, photos: p.photos, imgs: p.imgs || null, start: p.start || 0, sample: !!p.sample, video: p.video, rating: p.rating, reviews: p.reviews, available: p.made_to_order || p.stock > 0 };
+  const title = (await customCats()).find((c) => c[0] === p.category) || cat(p.category);
   return (<>
-    <Header lang={lang} title={t(cat(p.category)[1], cat(p.category)[2])} cartLink />
+    <Header lang={lang} title={t(title[1], title[2])} cartLink />
     <ProductView p={data} bg={cat(p.category)[3]} art={<Art category={p.category} size={180} />} L={L}>
       <div className="sec"><h2>{t('ഉൽപ്പന്നത്തെക്കുറിച്ച്', 'About this product')}</h2><p className="mut" style={{ margin: 0, fontSize: 13, lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{p.description}</p>
         {p.made_to_order && <div className="note ok">{t('ഓർഡർ കിട്ടിയശേഷം ഉണ്ടാക്കുന്നത്', 'Made after you order')}</div>}

@@ -13,5 +13,5 @@ const ART = {
 };
 export default function Cats({ items, cat }) {
   return (<nav className="ctiles">{items.map(([k, l]) => <a key={k || 'all'} href={k ? `/?cat=${k}` : '/'} className={cat === k ? 'on' : ''}>
-    <i><svg aria-hidden="true" width="34" height="34" viewBox="0 0 32 32" {...S}>{ART[k || 'all']}</svg></i><span>{l}</span></a>)}</nav>);
+    <i><svg aria-hidden="true" width="34" height="34" viewBox="0 0 32 32" {...S}>{ART[k || 'all'] || ART.all}</svg></i><span>{l}</span></a>)}</nav>);
 }

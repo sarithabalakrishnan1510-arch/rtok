@@ -1,4 +1,5 @@
 import { getT } from '../lib/i18n';
+import { customCats } from '../lib/cats';
 import { listProducts } from '../lib/data';
 import { clean, GROUPS } from '../lib/util';
 import { Header, ProductCard } from '../components/ui';
@@ -12,13 +13,14 @@ export const dynamic = 'force-dynamic';
 export default async function Home({ searchParams }) {
   const sp = await searchParams;
   const { lang, t } = await getT();
-  const cat = Object.hasOwn(GROUPS, sp.cat) ? sp.cat : '';
+  const custom = await customCats();
+  const cat = Object.hasOwn(GROUPS, sp.cat) || custom.some((c) => c[0] === sp.cat) ? sp.cat : '';
   const text = clean(sp.q, 50), sort = ['low', 'high'].includes(sp.sort) ? sp.sort : '';
   const items = await listProducts({ cat, text, sort });
   const vids = items.filter((p) => p.video).map(({ id, name, price, video }) => ({ id, name, price, video }));
   const me = await customer();
   const [at] = me ? await addresses(me.id) : [];
-  const chips = [['', t('എല്ലാം', 'All')], ['grain', t('ധാന്യം & പൊടി', 'Grains')], ['masala', t('മസാല', 'Masala')], ['pickle', t('അച്ചാർ', 'Pickles')], ['snack', t('സ്നാക്സ്', 'Snacks')], ['oil', t('ഓയിൽ & നെയ്യ്', 'Oil & ghee')], ['beauty', t('ബ്യൂട്ടി', 'Beauty')], ['craft', t('ക്രാഫ്റ്റ്', 'Crafts')], ['home', t('ഹോം', 'Home')], ['gift', t('ഗിഫ്റ്റ്', 'Gifts')]];
+  const chips = [['', t('എല്ലാം', 'All')], ['grain', t('ധാന്യം & പൊടി', 'Grains')], ['masala', t('മസാല', 'Masala')], ['pickle', t('അച്ചാർ', 'Pickles')], ['snack', t('സ്നാക്സ്', 'Snacks')], ['oil', t('ഓയിൽ & നെയ്യ്', 'Oil & ghee')], ['beauty', t('ബ്യൂട്ടി', 'Beauty')], ['craft', t('ക്രാഫ്റ്റ്', 'Crafts')], ['home', t('ഹോം', 'Home')], ['gift', t('ഗിഫ്റ്റ്', 'Gifts')], ...custom.map((c) => [c[0], t(c[1], c[2])])];
   return (<>
     <Header lang={lang}><form className="search" action="/"><input name="q" defaultValue={text} placeholder={t('തേൻ, അച്ചാർ, സോപ്പ്… എന്തും തിരയൂ', 'Honey, pickle, soap… search')} aria-label="Search" /></form></Header>
     <a className="dl" href="/account/addresses"><Icon d="pin" s={18} /><span>{at ? <>{t('ഡെലിവറി', 'Deliver to')}: <b>{at.buyer} – {at.pincode}</b></> : <b>{t('ഡെലിവറി വിലാസം ചേർക്കൂ', 'Add delivery address')}</b>}</span><em>⌄</em></a>
