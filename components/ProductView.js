@@ -19,7 +19,7 @@ export default function ProductView({ p, bg, art, children, L }) {
   };
   const thumbs = p.imgs || Array.from({ length: p.photos }, (_, i) => `/img/${p.id}/${i}`);
   return (<>
-    <div style={{ position: 'relative', background: bg }}>
+    <div style={{ position: 'relative', overflow: 'hidden', background: bg }}>
       <div className="ph" style={{ aspectRatio: '1' }}>
         {g === 'v' ? <iframe style={{ width: '100%', height: '100%', border: 0 }} src={`https://www.youtube-nocookie.com/embed/${p.video}?playsinline=1&rel=0`} allow="encrypted-media; fullscreen" title={p.name} />
           : thumbs.length ? <img src={thumbs[g]} alt={p.name} /> : art}
@@ -27,7 +27,7 @@ export default function ProductView({ p, bg, art, children, L }) {
       {off > 0 && g !== 'v' && <span className="badge">{off}% {L.off}</span>}
       {g !== 'v' && <div style={{ position: 'absolute', right: 12, top: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <Heart id={p.id} size={44} label={L.wish} />
-        <button type="button" className="heart" style={{ width: 44, height: 44, borderRadius: 22 }} aria-label={L.share} onClick={() => share(p.name)}><Icon d="share" c="#221621" s={22} /></button>
+        <button type="button" className="heart" style={{ width: 44, height: 44, borderRadius: 22 }} aria-label={L.share} onClick={() => share(p.name)}><Icon d="share" c="#0C2413" s={22} /></button>
       </div>}
     </div>
     {(thumbs.length > 1 || p.video) && <div className="row" style={{ justifyContent: 'center', padding: 10, background: '#fff' }}>

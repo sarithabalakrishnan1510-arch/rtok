@@ -22,7 +22,7 @@ export default async function Home({ searchParams }) {
   const [at] = me ? await addresses(me.id) : [];
   const chips = [['', t('എല്ലാം', 'All')], ['grain', t('ധാന്യം & പൊടി', 'Grains')], ['masala', t('മസാല', 'Masala')], ['pickle', t('അച്ചാർ', 'Pickles')], ['snack', t('സ്നാക്സ്', 'Snacks')], ['oil', t('ഓയിൽ & നെയ്യ്', 'Oil & ghee')], ['beauty', t('ബ്യൂട്ടി', 'Beauty')], ['craft', t('ക്രാഫ്റ്റ്', 'Crafts')], ['home', t('ഹോം', 'Home')], ['gift', t('ഗിഫ്റ്റ്', 'Gifts')], ...custom.map((c) => [c[0], t(c[1], c[2])])];
   return (<>
-    <Header lang={lang}><form className="search" action="/"><input name="q" defaultValue={text} placeholder={t('തേൻ, അച്ചാർ, സോപ്പ്… എന്തും തിരയൂ', 'Honey, pickle, soap… search')} aria-label="Search" /></form></Header>
+    <Header lang={lang}><form className="search" action="/"><input name="q" defaultValue={text} placeholder={t('തേൻ, അച്ചാർ, സോപ്പ്… എന്തും തിരയൂ', 'Honey, pickle, soap… search')} aria-label="Search" /><button aria-label={t('തിരയൂ', 'Search')}><Icon d="search" s={18} c="#FFD20A" w={2.4} /></button></form></Header>
     <a className="dl" href="/account/addresses"><Icon d="pin" s={18} /><span>{at ? <>{t('ഡെലിവറി', 'Deliver to')}: <b>{at.buyer} – {at.pincode}</b></> : <b>{t('ഡെലിവറി വിലാസം ചേർക്കൂ', 'Add delivery address')}</b>}</span><em>⌄</em></a>
     <Cats items={chips} cat={cat} />
     <Filters now={{ sort, cat, q: text }}
