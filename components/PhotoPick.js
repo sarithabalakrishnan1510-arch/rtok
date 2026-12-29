@@ -21,7 +21,7 @@ export default function PhotoPick({ save, src, L }) {
   return (<form ref={form} action={save} className="pick">
     <label aria-label={L.change}>
       <i className="avatar big">{src ? <img src={src} alt="" /> : L.initial}</i>
-      <em><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#123A35" strokeWidth="2.2" strokeLinejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z" /></svg></em>
+      <em><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#4A0E3C" strokeWidth="2.2" strokeLinejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z" /></svg></em>
       <input type="file" accept="image/*" onChange={pick} disabled={busy} hidden />
     </label>
     <input type="hidden" name="photo" ref={data} />

@@ -4,8 +4,8 @@ import Ring from '../components/Ring';
 import Nav from '../components/Nav';
 import { InstallBar } from '../components/Install';
 import { installText } from '../lib/install';
-export const metadata = { title: 'RTOK – Real Taste of Kerala', description: 'കേരളത്തിലെ വീട്ടിൽ ഉണ്ടാക്കിയ ഉൽപ്പന്നങ്ങൾ', manifest: '/manifest.webmanifest', icons: { icon: '/icon-192.png', apple: '/apple-icon.png' } };
-export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#123A35' };
+export const metadata = { title: 'RTOK – Real Taste of Kerala', description: 'കേരളത്തിലെ വീട്ടിൽ ഉണ്ടാക്കിയ ഉൽപ്പന്നങ്ങൾ', manifest: '/manifest.webmanifest', icons: { icon: '/icon-192.png?v=2', apple: '/apple-icon.png?v=2' } };
+export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#2E0726' };
 export default async function Layout({ children }) {
   const { lang, t } = await getT();
   return (

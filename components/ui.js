@@ -21,7 +21,7 @@ export async function Header({ title, back = '/', lang, children, cartLink }) {
 }
 export function Art({ category, size = 64 }) {
   const c = cat(category)[4];
-  return (<svg aria-hidden="true" width={size} height={size * 1.25} viewBox="0 0 80 100"><ellipse cx="40" cy="95" rx="32" ry="4" opacity=".14" /><rect x="20" y="4" width="40" height="14" rx="4" fill="#123A35" /><path d="M22 18h36c0 6 12 8 12 20v44c0 8-6 12-14 12H24c-8 0-14-4-14-12V38c0-12 12-14 12-20z" fill={c} /><rect x="10" y="46" width="60" height="28" fill="#FFF8E6" /><text x="40" y="65" textAnchor="middle" fontSize="14" fontWeight="800" fill="#123A35">RTOK</text></svg>);
+  return (<svg aria-hidden="true" width={size} height={size * 1.25} viewBox="0 0 80 100"><ellipse cx="40" cy="95" rx="32" ry="4" opacity=".14" /><rect x="20" y="4" width="40" height="14" rx="4" fill="#3A0B30" /><path d="M22 18h36c0 6 12 8 12 20v44c0 8-6 12-14 12H24c-8 0-14-4-14-12V38c0-12 12-14 12-20z" fill={c} /><rect x="10" y="46" width="60" height="28" fill="#FFF8E6" /><text x="40" y="65" textAnchor="middle" fontSize="14" fontWeight="800" fill="#3A0B30">RTOK</text></svg>);
 }
 export const off = (p) => (p.mrp > p.price ? Math.round((1 - p.price / p.mrp) * 100) : 0);
 export function ProductCard({ p, t }) {
