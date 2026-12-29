@@ -22,10 +22,8 @@ export default async function Home({ searchParams }) {
   const vids = items.filter((p) => p.video || p.sample).map(({ id, name, price, video, img }) => ({ id, name, price, video: video || 'demo', img }));
   const me = await customer();
   const [at] = me ? await addresses(me.id) : [];
-  // the usual chips always show; a newer category appears once it has something to sell
-  const have = new Set((await listProducts()).map((x) => x.category));
-  const always = ['grain', 'masala', 'pickle', 'food', 'oil', 'beauty', 'craft', 'home', 'gift'];
-  const chips = [['', t('എല്ലാം', 'All')], ...[...always, ...CATS.map((c) => c[0]).filter((k) => !always.includes(k) && have.has(k))].map((k) => { const c = CATS.find((x) => x[0] === k); return [k === 'food' ? 'snack' : k, t(c[1], c[2])]; }), ...custom.map((c) => [c[0], t(c[1], c[2])])];
+  // every category the add-product form has, in one sliding row
+  const chips = [['', t('എല്ലാം', 'All')], ...CATS.map((c) => [c[0] === 'food' ? 'snack' : c[0], t(c[1], c[2])]), ...custom.map((c) => [c[0], t(c[1], c[2])]), ['other', t('മറ്റുള്ളവ', 'Other')]];
   const banner = hasDb ? (await q(`select value from settings where key='banner'`))[0]?.value : '';
   return (<>
     <Header lang={lang}><form className="search" action="/"><input name="q" defaultValue={text} placeholder={t('തേൻ, അച്ചാർ, സോപ്പ്… എന്തും തിരയൂ', 'Honey, pickle, soap… search')} aria-label="Search" /><button aria-label={t('തിരയൂ', 'Search')}><Icon d="search" s={18} c="#FFD20A" w={2.4} /></button></form></Header>

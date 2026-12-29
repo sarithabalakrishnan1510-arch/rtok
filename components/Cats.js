@@ -1,3 +1,5 @@
+'use client';
+import { useEffect, useRef } from 'react';
 const S = { stroke: '#06431A', strokeWidth: 1.6, strokeLinejoin: 'round', strokeLinecap: 'round' };
 const ART = {
   all: <><rect x="4" y="4" width="10" height="10" rx="3" fill="#A9D3F5" /><rect x="18" y="4" width="10" height="10" rx="3" fill="#F4CE5B" /><rect x="4" y="18" width="10" height="10" rx="3" fill="#F0A892" /><rect x="18" y="18" width="10" height="10" rx="3" fill="#9FD8B4" /></>,
@@ -19,8 +21,12 @@ const ART = {
   dryfruit: <><path d="M10 5c6 2 9 8 7 14-1 4-6 5-9 2-4-4-3-12 2-16z" fill="#C58B5A" /><path d="M22 12c6 2 8 9 4 14-3 3-9 3-11-1 4-2 6-7 7-13z" fill="#E9C98B" /></>,
   millet: <><path d="M4 16h24c0 7-6 12-12 12S4 23 4 16z" fill="#7FBF8A" /><path d="M7 16c1-6 5-9 9-9s8 3 9 9z" fill="#E9C94B" /><path d="M12 13h.01M17 11h.01M20 14h.01M15 14h.01" fill="none" /></>,
   clean: <><path d="M11 13h10l2 4v9a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2v-9z" fill="#8FD3C8" /><path d="M13 13V8h7V4h-9l-3 3h5" fill="#06431A" /><circle cx="26" cy="8" r="2" fill="#A9D3F5" /><circle cx="27" cy="14" r="1.500" fill="#A9D3F5" /></>,
+  other: <><circle cx="16" cy="16" r="12" fill="#CFE6D6" /><path d="M16 10v12M10 16h12" fill="none" strokeWidth="2.400" /></>,
 };
 export default function Cats({ items, cat }) {
-  return (<nav className="ctiles">{items.map(([k, l]) => <a key={k || 'all'} href={k ? `/?cat=${k}` : '/'} className={cat === k ? 'on' : ''}>
+  // the chosen category stays in view after the page changes
+  const row = useRef(null);
+  useEffect(() => { const el = row.current, on = el?.querySelector('a.on'); if (on) el.scrollLeft = on.offsetLeft - el.offsetLeft - (el.clientWidth - on.clientWidth) / 2; }, [cat]);
+  return (<nav className="ctiles" ref={row}>{items.map(([k, l]) => <a key={k || 'all'} href={k ? `/?cat=${k}` : '/'} className={cat === k ? 'on' : ''}>
     <i><svg aria-hidden="true" width="34" height="34" viewBox="0 0 32 32" {...S}>{ART[k || 'all'] || ART.all}</svg></i><span>{l}</span></a>)}</nav>);
 }
