@@ -1,7 +1,7 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { report } from '../lib/report';
-import { UNITS, PACKS, BEST, VEG, ALLERGENS, STORE, NUTRI } from '../lib/options';
+import { UNITS, PACKS, BEST, VEG, ALLERGENS, STORE, PRES, DAYS, NUTRI } from '../lib/options';
 import { FOOD } from '../lib/util';
 const shrink = (file) => new Promise((res, rej) => {
   const img = new Image(), url = URL.createObjectURL(file);
@@ -46,6 +46,10 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
   const [allergens, setAllergens] = useState([]);
   const [store, setStore] = useState([]);
   const [miss, setMiss] = useState('');
+  const [pres, setPres] = useState('');
+  const [mto, setMto] = useState(false);
+  const [days, setDays] = useState('');
+  const [label, setLabel] = useState('');
   const food = FOOD.includes(category), li = L.lang === 'en' ? 2 : 1;
   const flip = (set) => (k) => set((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]));
   // sent by hand so that a failure shows here, with everything typed still in place
@@ -53,7 +57,7 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     setFail('');
-    const missing = !photos.length ? L.needPhoto : food && !best ? L.needBest : food && !veg ? L.needVeg : '';
+    const missing = !photos.length ? L.needPhoto : food && !best ? L.needBest : food && !veg ? L.needVeg : food && !pres ? L.needPres : mto && !days ? L.needDays : '';
     setMiss(missing);
     if (missing) return;
     start(async () => {
@@ -65,6 +69,7 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
     });
   };
   const pick = async (e) => { const out = []; for (const f of [...e.target.files].slice(0, 3)) { try { out.push(await shrink(f)); } catch {} } setPhotos(out); };
+  const pickLabel = async (e) => { const f = e.target.files[0]; try { setLabel(f ? await shrink(f) : ''); } catch { setLabel(''); } };
   const speak = () => {
     const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) { alert(L.novoice); return; }
     const r = new R(); r.lang = 'ml-IN'; r.onresult = (e) => setDesc((d) => (d + ' ' + e.results[0][0].transcript).trim()); r.start();
@@ -81,7 +86,14 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
     {sizes > 1 && <Size n={2} no={2} L={L} li={li} pct={pct} need />}
     {sizes > 2 && <Size n={3} no={3} L={L} li={li} pct={pct} need />}
     {sizes < 3 && <button type="button" className="btn" onClick={() => setSizes(sizes + 1)}>+ {sizes === 1 ? L.add2 : L.add3}</button>}
-    {F('ingredients', L.ingredients)}
+    {F('ingredients', food ? L.ingredientsReq : L.ingredients, { required: food })}
+    {food && <>
+      <div className="mut">{L.ingHint}</div>
+      {head(L.presQ)}<Chips list={PRES} i={li} values={[pres]} onTap={setPres} /><input type="hidden" name="pres" value={pres} />
+    </>}
+    <label className="l">{L.labelPhoto}<input className="f" type="file" accept="image/*" onChange={pickLabel} /></label>
+    <div className="mut">{L.labelHint}</div>
+    {label && <div><img src={label} alt="" style={{ width: 70, height: 70, objectFit: 'cover', borderRadius: 10 }} /><input type="hidden" name="label" value={label} /></div>}
     {head(L.packQ)}<Chips list={PACKS} i={li} values={[pack]} onTap={setPack} /><input type="hidden" name="pack" value={pack} />
     {food && <>
       {head(L.bestQ)}<Chips list={BEST} i={li} values={[best]} onTap={setBest} /><input type="hidden" name="best" value={best} />
@@ -96,7 +108,8 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
     <div className="note ok">{L.auto}</div>
     {F('ship', L.ship, { required: true, inputMode: 'numeric' })}
     {F('stock', L.stock, { inputMode: 'numeric', defaultValue: 1 })}
-    <label className="row" style={{ justifyContent: 'flex-start', minHeight: 44 }}><input type="checkbox" name="mto" /> {L.mto}</label>
+    <label className="row" style={{ justifyContent: 'flex-start', minHeight: 44 }}><input type="checkbox" name="mto" checked={mto} onChange={(e) => setMto(e.target.checked)} /> {L.mto}</label>
+    {mto && <>{head(L.daysQ)}<Chips list={DAYS} i={li} values={[days]} onTap={setDays} /><input type="hidden" name="days" value={days} /></>}
     <label className="l">{L.desc}<textarea className="f" name="description" rows={4} value={desc} onChange={(e) => setDesc(e.target.value)} /></label>
     <button type="button" className="btn" onClick={speak}>🎤 {L.voice}</button>
     {F('video', L.video, { placeholder: 'https://youtube.com/shorts/...' })}

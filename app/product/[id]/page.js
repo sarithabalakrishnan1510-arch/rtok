@@ -5,7 +5,7 @@ import { getProduct, listProducts } from '../../../lib/data';
 import { q, hasDb } from '../../../lib/db';
 import { cat } from '../../../lib/util';
 import { Header, Art } from '../../../components/ui';
-import { PACKS, BEST, VEG, ALLERGENS, STORE, NUTRI } from '../../../lib/options';
+import { PACKS, BEST, VEG, ALLERGENS, STORE, PRES, NUTRI } from '../../../lib/options';
 import ProductView from '../../../components/ProductView';
 export const dynamic = 'force-dynamic';
 export default async function Product({ params }) {
@@ -20,9 +20,11 @@ export default async function Product({ params }) {
   // saved choices are keys; older and sample products hold plain text
   const word = (list, k) => list.find((o) => o[0] === k)?.[li] || k;
   const best = BEST.find((o) => o[0] === info.best);
-  const specs = [[t('തരം', 'Type'), word(VEG, info.veg)], [t('ചേരുവ', 'Ingredients'), info.ingredients], [t('അലർജി', 'Contains'), (info.allergens || []).map((k) => word(ALLERGENS, k)).join(', ')], [t('പാക്ക്', 'Pack'), word(PACKS, info.pack)],
+  const pres = PRES.some((o) => o[0] === info.pres) ? info.pres === 'yes' ? t('ചേർത്തിട്ടുണ്ട്', 'Added') : t('ചേർത്തിട്ടില്ല', 'None added') : '';
+  const within = p.made_to_order && info.days ? t(`ഓർഡർ കിട്ടി ${info.days} ദിവസത്തിനുള്ളിൽ`, `Within ${info.days} day${info.days === '1' ? '' : 's'} of your order`) : '';
+  const specs = [[t('തരം', 'Type'), word(VEG, info.veg)], [t('ചേരുവ', 'Ingredients'), info.ingredients], [t('പ്രിസർവേറ്റീവ് / കളർ', 'Preservative / colour'), pres], [t('അലർജി', 'Contains'), (info.allergens || []).map((k) => word(ALLERGENS, k)).join(', ')], [t('പാക്ക്', 'Pack'), word(PACKS, info.pack)],
     [t('കാലാവധി', 'Best before'), best ? t(`പാക്ക് ചെയ്ത് ${best[1]} വരെ`, `${best[2]} from packing`) : info.best], [t('സൂക്ഷിക്കേണ്ടത്', 'Storage'), (info.store || []).map((k) => word(STORE, k)).join(', ')],
-    [t('ഉണ്ടാക്കി പാക്ക് ചെയ്തത്', 'Made and packed by'), p.sample ? '' : [p.maker, p.shop, p.house, p.place, p.district, p.pincode].filter(Boolean).join(', ')],
+    [t('അയക്കുന്നത്', 'Ships'), within], [t('ഉണ്ടാക്കിയ രാജ്യം', 'Country of origin'), p.sample ? '' : t('ഇന്ത്യ', 'India')], [t('ഉണ്ടാക്കി പാക്ക് ചെയ്തത്', 'Made and packed by'), p.sample ? '' : [p.maker, p.shop, p.house, p.place, p.district, p.pincode].filter(Boolean).join(', ')],
     [t('ഉണ്ടാക്കിയ സ്ഥലം', 'Made in'), p.sample ? [p.place, p.district].filter(Boolean).join(', ') : ''], [t('പരാതികൾക്ക്', 'Customer care'), p.sample ? '' : 'RTOK +91 22 6971 0846, metromium@gmail.com']].filter((x) => x[1]);
   const L = { off: t('കുറവ്', 'off'), wish: t('ഇഷ്ടപ്പെട്ടവയിൽ ചേർക്കൂ', 'Add to wishlist'), share: t('പങ്കുവെക്കൂ', 'Share'), reviews: t('റിവ്യൂ', 'reviews'), size: t('തൂക്കം തിരഞ്ഞെടുക്കൂ', 'Choose size'),
     f1: t('ഓൺലൈൻ പേയ്മെൻ്റ്', 'Online payment'), f2: t('ട്രാക്കിങ്', 'Tracking'), f3: t('സുരക്ഷിത പാക്കിങ്', 'Safe packing'), f4: t('വീട്ടിൽ ഉണ്ടാക്കിയത്', 'Home made'),
