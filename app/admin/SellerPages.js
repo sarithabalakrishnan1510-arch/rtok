@@ -22,7 +22,7 @@ export default async function SellerPages({ sp, lang, t }) {
   if (sp.product) {
     const pct = s.pct ?? await commission();
     return (<Page title={t('ഉൽപ്പന്നം ചേർക്കുക', 'Add product')} sub={s.shop} t={t} m={sp.m}>
-      <ProductForm action={adminAddProduct} seller={s.id} pct={pct} cats={(await allCats()).map((c) => [c[0], t(c[1], c[2])])} L={{ ...productText(t), amount: t('സെല്ലർക്ക് കിട്ടേണ്ട തുക ₹', 'Seller’s price ₹'), save: t('സൈറ്റിൽ ചേർക്കൂ', 'Add to site') }} /></Page>);
+      <ProductForm action={adminAddProduct} draft={'admin' + s.id} seller={s.id} pct={pct} cats={(await allCats()).map((c) => [c[0], t(c[1], c[2])])} L={{ ...productText(t), amount: t('സെല്ലർക്ക് കിട്ടേണ്ട തുക ₹', 'Seller’s price ₹'), save: t('സൈറ്റിൽ ചേർക്കൂ', 'Add to site') }} /></Page>);
   }
   const [k] = await q('select * from seller_kyc where seller_id=$1', [s.id]);
   const have = (await q('select kind from seller_docs where seller_id=$1', [s.id])).map((d) => d.kind);

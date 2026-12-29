@@ -1,5 +1,6 @@
 import { q } from '../../lib/db';
 import { commission } from '../../lib/data';
+import DraftNote from '../../components/DraftNote';
 import { allCats } from '../../lib/cats';
 import { sellPrice, clean } from '../../lib/util';
 import { today, week, monthOf, notRefunded } from '../../lib/stats';
@@ -101,11 +102,12 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
   }
 
   if (tab === 'products') {
-    if (sp.add && s.status === 'live') return shell(t('പുതിയ ഉൽപ്പന്നം', 'Add product'), '', <div className="dc" style={{ padding: 0, overflow: 'hidden' }}><ProductForm action={addProduct} pct={pct} cats={(await allCats()).map((c) => [c[0], t(c[1], c[2])])} L={productText(t)} /></div>);
+    if (sp.add && s.status === 'live') return shell(t('പുതിയ ഉൽപ്പന്നം', 'Add product'), '', <div className="dc" style={{ padding: 0, overflow: 'hidden' }}><ProductForm action={addProduct} draft={s.id} pct={pct} cats={(await allCats()).map((c) => [c[0], t(c[1], c[2])])} L={productText(t)} /></div>);
     const all = await q(`select p.*, (select count(*)::int from photos h where h.product_id=p.id) photos from products p where seller_id=$1 order by created desc`, [s.id]);
     const is = { low: (p) => p.status === 'live' && !p.hidden && !p.made_to_order && p.stock <= 3, pending: (p) => p.status === 'pending', hidden: (p) => p.hidden };
     const rows = all.filter((p) => (!is[f] || is[f](p)) && (!find || p.name.toLowerCase().includes(find.toLowerCase())));
     return shell(t('എൻ്റെ ഉൽപ്പന്നങ്ങൾ', 'My products'), t(`${all.length} ഉൽപ്പന്നം`, `${all.length} products`), <>
+      {s.status === 'live' && <DraftNote who={s.id} text={productText(t).draftCard} button={productText(t).continueD} />}
       <form action="/seller"><input type="hidden" name="tab" value="products" /><input className="dsearch" name="s" defaultValue={find} placeholder={'🔍 ' + t('എൻ്റെ ഉൽപ്പന്നം തിരയൂ', 'Search my products')} aria-label="Search" /></form>
       <Chips base="/seller?tab=products" on={is[f] ? f : 'all'} items={[['all', `${t('എല്ലാം', 'All')} ${all.length}`], ['low', `${t('സ്റ്റോക്ക് കുറവ്', 'Low stock')} ${all.filter(is.low).length}`], ['pending', `${t('കാത്ത്', 'Waiting')} ${all.filter(is.pending).length}`], ['hidden', `${t('മറച്ചത്', 'Hidden')} ${all.filter(is.hidden).length}`]]} />
       {!rows.length && <div className="dc dk">{t('ഒന്നുമില്ല.', 'Nothing here.')}</div>}
