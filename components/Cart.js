@@ -46,7 +46,7 @@ export default function Cart({ action, L, saved, A, needLogin, google }) {
         <div className="row" style={{ borderTop: '1px solid var(--ln)', paddingTop: 8, fontWeight: 800 }}><span>{L.total}</span><span>₹{goods + dl}</span></div></div>
     </div>
     <div className="foot buybar row" style={{ marginTop: 'auto' }}><span className="price" style={{ fontSize: 22 }}>₹{goods + dl}</span>
-      <button className="btn y" style={{ border: 0, padding: '0 34px' }} onClick={(e) => { if (needLogin || !addr) { e.preventDefault(); openAddr(); } }}>{L.order}</button></div>
+      <button className="btn y" style={{ padding: '0 34px' }} onClick={(e) => { if (needLogin || !addr) { e.preventDefault(); openAddr(); } }}>{L.order}</button></div>
     {ask && <div className="dim" onClick={() => setAsk(false)}><div className="sheet" role="dialog" aria-label={L.loginTitle} onClick={(e) => e.stopPropagation()}>
       <u /><h3>{L.loginTitle}</h3><p>{L.loginWhy}</p>{google}<p className="s">{L.agree}</p><button type="button" className="later" onClick={() => setAsk(false)}>{L.later}</button></div></div>}
   </form>);

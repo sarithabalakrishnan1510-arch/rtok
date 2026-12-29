@@ -49,9 +49,9 @@ export default function ProductView({ p, bg, art, children, L }) {
     </div>
     <div className="foot two buybar">
       {p.sample ? <><button type="button" className="btn" onClick={() => setSampleTap(true)}>{sampleTap ? L.out : L.add}</button>
-        <button type="button" className="btn y" style={{ border: 0 }} onClick={() => setSampleTap(true)}>{sampleTap ? L.out : L.buy}</button></>
+        <button type="button" className="btn y" onClick={() => setSampleTap(true)}>{sampleTap ? L.out : L.buy}</button></>
         : p.available ? <><button type="button" className="btn" onClick={add}>{added ? L.added : L.add}</button>
-        <button type="button" className="btn y" style={{ border: 0 }} onClick={() => { add(); location.href = '/cart'; }}>{L.buy}</button></>
+        <button type="button" className="btn y" onClick={() => { add(); location.href = '/cart'; }}>{L.buy}</button></>
         : <button type="button" className="btn" style={{ gridColumn: '1 / -1' }} disabled>{L.out}</button>}
     </div>
   </>);
