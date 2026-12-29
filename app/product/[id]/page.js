@@ -11,7 +11,7 @@ export default async function Product({ params }) {
   const { lang, t } = await getT();
   const p = await getProduct(Number((await params).id));
   if (!p) notFound();
-  const reviews = hasDb && p.id > 0 ? await q('select stars, body, name from reviews where product_id=$1 order by created desc limit 100', [p.id]) : [];
+  const reviews = hasDb && p.id > 0 ? await q('select stars, body, name, reply from reviews where product_id=$1 and not hidden order by created desc limit 100', [p.id]) : [];
   let similar = (await listProducts({ cat: p.category })).filter((x) => x.id !== p.id);
   if (p.sample) similar = similar.concat((await listProducts()).filter((x) => x.id !== p.id && x.category !== p.category));
   similar = similar.slice(0, 6);
@@ -38,7 +38,7 @@ export default async function Product({ params }) {
       {reviews.length > 0 && <div className="sec"><h2>{t('റേറ്റിങ്ങും റിവ്യൂവും', 'Ratings and reviews')}</h2>
         <div className="row"><div style={{ textAlign: 'center' }}><div style={{ fontSize: 36, fontWeight: 800, color: 'var(--ok)' }}>{p.rating}★</div><div className="mut">{p.reviews} {L.reviews}</div></div>
           <div style={{ flex: 1 }}>{[5, 4, 3, 2, 1].map((n) => <div key={n} className="row mut"><span>{n}★</span><div style={{ flex: 1, height: 7, borderRadius: 4, background: 'var(--ln)' }}><div style={{ width: `${(100 * reviews.filter((r) => r.stars === n).length) / reviews.length}%`, height: 7, borderRadius: 4, background: 'var(--ok)' }} /></div></div>)}</div></div>
-        {reviews.slice(0, 10).map((r, i) => <div key={i} style={{ borderTop: '1px solid var(--ln)', paddingTop: 10 }}><span className="star">{r.stars} ★</span> <b style={{ fontSize: 12 }}>{r.name}</b><div style={{ fontSize: 13, lineHeight: 1.6 }}>{r.body}</div></div>)}</div>}
+        {reviews.slice(0, 10).map((r, i) => <div key={i} style={{ borderTop: '1px solid var(--ln)', paddingTop: 10 }}><span className="star">{r.stars} ★</span> <b style={{ fontSize: 12 }}>{r.name}</b><div style={{ fontSize: 13, lineHeight: 1.6 }}>{r.body}</div>{r.reply && <div className="note ok">{t('സെല്ലറുടെ മറുപടി', 'Seller reply')}: {r.reply}</div>}</div>)}</div>}
       {similar.length > 0 && <div className="sec"><h2>{t('ഇതുപോലെ വേറെയും', 'You may also like')}</h2><div className="scroller">{similar.map((x) => <a key={x.id} href={`/product/${x.id}`}><div className="ph" style={{ height: 110, aspectRatio: 'auto', background: cat(x.category)[3] }}>{x.img ? <img src={x.img} alt={x.name} /> : x.photos ? <img src={`/img/${x.id}/0`} alt={x.name} /> : <Art category={x.category} size={62} />}</div><div style={{ padding: 8 }}><div className="mut one">{x.name}</div><b>₹{x.price}</b></div></a>)}</div></div>}
     </ProductView>
   </>);

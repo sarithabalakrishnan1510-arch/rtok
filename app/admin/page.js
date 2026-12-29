@@ -3,15 +3,17 @@ import { q, hasDb } from '../../lib/db';
 import { session } from '../../lib/auth';
 import { commission } from '../../lib/data';
 import { customCats } from '../../lib/cats';
-import { SELLS, json } from '../../lib/util';
+import { SELLS, json, clean, sellPrice } from '../../lib/util';
+import { week, today, notRefunded, monthOf } from '../../lib/stats';
 import { Header } from '../../components/ui';
 import Notify from '../../components/Notify';
 import { notifyText } from '../../lib/notifyText';
 import Msg from '../../components/Msg';
+import { Top, Kpi, Li, Chips, DNav, rs } from '../../components/dash';
 import { adminLogin, adminSet, adminSetup } from '../actions';
 export const dynamic = 'force-dynamic';
 export const metadata = { robots: { index: false } };
-const Act = ({ kind, id, to, label }) => (<form action={adminSet}><input type="hidden" name="kind" value={kind} /><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={to} /><button className="btn" style={{ minHeight: 44 }}>{label}</button></form>);
+const Act = ({ kind, id, to, label, cls = 'ol' }) => (<form action={adminSet}><input type="hidden" name="kind" value={kind} /><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={to} /><button className={cls}>{label}</button></form>);
 const Kyc = ({ k, t, docs, DOC }) => (<details className="kyc"><summary>{t('മുഴുവൻ വിവരം', 'Full details')}</summary><div className="mut">
   {k.email}{k.whatsapp && <> · WhatsApp: {k.whatsapp}</>}<br />{t('വിൽക്കുന്നത്', 'Sells')}: {json(k.cats, []).map((c) => SELLS.find((x) => x[0] === c)?.[1]).join(', ')}{k.other_cat && ` (${k.other_cat})`}<br />
   {k.house}, {k.pincode}<br />PAN: {k.pan} · {k.gst_type === 'enrol' ? 'Enrolment ID' : 'GSTIN'}<br />{t('അക്കൗണ്ട്', 'Account')}: {k.acc_name} · {k.acc_no} · {k.ifsc}{k.upi && <><br />UPI: {k.upi}</>}<br />
@@ -32,8 +34,9 @@ const Check = ({ s, k, has, t }) => {
       <textarea className="f" name="reason" rows={2} required maxLength={300} placeholder={t('തള്ളാനുള്ള കാരണം (സെല്ലർ ഇത് കാണും)', 'Reason for rejecting (the seller sees this)')} />
       <button className="btn">{t('കാരണം സഹിതം തള്ളുക', 'Reject with this reason')}</button></form></div>);
 };
+const wa = (ph, text) => `https://wa.me/91${ph}?text=${encodeURIComponent(text)}`;
 export default async function Admin({ searchParams }) {
-  const { m } = await searchParams;
+  const sp = await searchParams, m = sp.m;
   const { lang, t } = await getT();
   const ok = hasDb && (await session('admin')) !== null;
   if (!ok) {
@@ -45,32 +48,126 @@ export default async function Admin({ searchParams }) {
         <input className="f" name="pass" type="password" required minLength={first ? 10 : undefined} autoComplete={first ? 'new-password' : 'current-password'} placeholder={first ? t('പുതിയ പാസ്‌വേഡ് (10+ അക്ഷരം)', 'New password (10+ characters)') : t('പാസ്‌വേഡ്', 'Password')} />
         <button className="btn g">{first ? t('സേവ് ചെയ്യൂ', 'Save') : t('ലോഗിൻ', 'Log in')}</button></form></>);
   }
+  const tab = ['sellers', 'products', 'orders', 'payments', 'more'].includes(sp.tab) ? sp.tab : 'home';
+  const f = clean(sp.f, 12), s = clean(sp.s, 40), like = '%' + s + '%';
   const pct = await commission();
-  const sellers = await q(`select * from sellers order by (status='pending') desc, created desc limit 100`);
-  const kycs = Object.fromEntries((await q(`select k.*, c.email from seller_kyc k join sellers s on s.id=k.seller_id left join customers c on c.id=s.customer_id`)).map((k) => [k.seller_id, k]));
-  const docs = await q('select seller_id, kind from seller_docs');
-  const DOC = { fssai: 'FSSAI', pan: 'PAN', cheque: t('ചെക്ക് / പാസ്‌ബുക്ക്', 'Cheque / passbook'), address: t('വിലാസ തെളിവ്', 'Address proof'), sign: t('ഒപ്പ്', 'Signature') };
+  const n = (await q(`select (select count(*)::int from sellers where status='pending') sp, (select count(*)::int from sellers) sa,
+    (select count(*)::int from products where status='pending') pp, (select count(*)::int from products) pa,
+    (select count(*)::int from orders where complaint<>'' and status<>'cancelled') cm,
+    (select count(*)::int from orders where status='new' and created < now() - interval '2 days') late,
+    (select count(*)::int from returns where status in ('asked','disputed','received')) ret`))[0];
+  const NAV = [['home', '🏠', t('ഹോം', 'Home')], ['sellers', '👥', t('സെല്ലർ', 'Sellers')], ['products', '📦', t('ഉൽപ്പന്നം', 'Products')], ['orders', '🧾', t('ഓർഡർ', 'Orders')], ['payments', '💰', t('പേയ്മെൻ്റ്', 'Payments')]];
+  const shell = (title, sub, children) => (<div className="dash"><Top title={title} sub={sub} lang={lang} help={['/admin?tab=more', '⚙️', t('കൂടുതൽ', 'More')]} /><div className="dwrap"><Msg m={m} t={t} />{children}</div><DNav base="/admin" on={tab === 'more' ? 'home' : tab} items={NAV} /></div>);
+  const search = (ph) => <form action="/admin"><input type="hidden" name="tab" value={tab} />{f && <input type="hidden" name="f" value={f} />}<input className="dsearch" name="s" defaultValue={s} placeholder={'🔍 ' + ph} aria-label={ph} /></form>;
+
+  if (tab === 'home') {
+    const td = await today(), w = await week(), max = Math.max(1, ...w.map((x) => x.v));
+    const [c] = await q(`select coalesce(sum(commission),0)::int v from orders o where status='delivered' and ${monthOf('coalesce(delivered_at,created)')} and ${notRefunded}`);
+    const todo = [n.sp && ['👤', t(`${n.sp} സെല്ലർ കാത്തിരിക്കുന്നു`, `${n.sp} seller(s) waiting`), t('രേഖകൾ നോക്കി അംഗീകരിക്കൂ', 'Check documents and approve'), '/admin?tab=sellers&f=pending'],
+      n.pp && ['📦', t(`${n.pp} ഉൽപ്പന്നം കാത്തിരിക്കുന്നു`, `${n.pp} product(s) waiting`), t('സൈറ്റിൽ കാണിക്കാൻ അംഗീകരിക്കൂ', 'Approve to show on the site'), '/admin?tab=products&f=pending'],
+      n.ret && ['↩️', t(`${n.ret} റിട്ടേൺ`, `${n.ret} return(s)`), t('തീരുമാനം വേണം', 'Need your action'), '/admin?tab=orders&f=returns'],
+      n.cm && ['⚠', t(`${n.cm} പരാതി`, `${n.cm} customer complaint(s)`), t('ഓർഡർ നോക്കൂ', 'See the order'), '/admin?tab=orders&f=complaint'],
+      n.late && ['⏰', t(`${n.late} ഓർഡർ വൈകി`, `${n.late} late order(s)`), t('2 ദിവസമായി അയച്ചിട്ടില്ല', 'Not sent for 2 days'), '/admin?tab=orders&f=late']].filter(Boolean);
+    return shell('RTOK Admin', t('ഡാഷ്‌ബോർഡ്', 'Dashboard'), <>
+      <div className="g2"><Kpi hero label={t('ഇന്നത്തെ വിൽപ്പന', "Today's sales")} value={rs(td.v)} sub={t(`${td.n} ഓർഡർ`, `${td.n} orders`)} /><Kpi hero label={t('എൻ്റെ കമ്മീഷൻ', 'My commission')} value={rs(c.v)} sub={t('ഈ മാസം', 'this month')} />
+        <Kpi label={t('സെല്ലർമാർ', 'Sellers')} value={n.sa} sub={t(`${n.sp} കാത്ത്`, `${n.sp} waiting`)} /><Kpi label={t('ഉൽപ്പന്നങ്ങൾ', 'Products')} value={n.pa} sub={t(`${n.pp} കാത്ത്`, `${n.pp} waiting`)} /></div>
+      <div className="dh">{t('താങ്കൾ ചെയ്യേണ്ടത്', 'Needs your action')}</div>
+      <div className="dc">{todo.length ? todo.map(([i, a, b, href]) => <Li key={href} icon={i} title={a} sub={b}><a className="go" href={href}>{t('തുറക്കൂ', 'Open')}</a></Li>) : <div className="dk">{t('ഇപ്പോൾ ഒന്നുമില്ല ✓', 'Nothing right now ✓')}</div>}</div>
+      <div className="dh">{t('വിൽപ്പന, 7 ദിവസം', 'Sales, last 7 days')}</div>
+      <div className="dc"><div className="bars">{w.map((x, i) => <i key={i} title={rs(x.v)} style={{ height: (100 * x.v) / max + '%' }} />)}</div><div className="row" style={{ gap: 9, marginTop: 5 }}>{w.map((x, i) => <span key={i} className="dk" style={{ flex: 1, textAlign: 'center' }}>{x.d}</span>)}</div></div>
+      <Notify role="admin" L={notifyText(t)} /></>);
+  }
+
+  if (tab === 'sellers') {
+    const counts = Object.fromEntries((await q('select status, count(*)::int c from sellers group by status')).map((x) => [x.status, x.c]));
+    const sellers = await q(`select s.*, (select count(*)::int from products p where p.seller_id=s.id) np,
+      coalesce((select sum(price*qty+ship) from orders o where o.seller_id=s.id and o.status='delivered'),0)::int sales,
+      coalesce((select sum(commission) from orders o where o.seller_id=s.id and o.status='delivered' and not o.paid and ${notRefunded}),0)::int due
+      from sellers s where ($1='' or s.status=$1) and ($2='' or s.shop ilike $3 or s.name ilike $3 or s.phone like $3) order by (status='pending') desc, created desc limit 100`, [['pending', 'live', 'blocked', 'rejected'].includes(f) ? f : '', s, like]);
+    const kycs = Object.fromEntries((await q(`select k.*, c.email from seller_kyc k join sellers s on s.id=k.seller_id left join customers c on c.id=s.customer_id`)).map((k) => [k.seller_id, k]));
+    const docs = await q('select seller_id, kind from seller_docs');
+    const DOC = { fssai: 'FSSAI', pan: 'PAN', cheque: t('ചെക്ക് / പാസ്‌ബുക്ക്', 'Cheque / passbook'), address: t('വിലാസ തെളിവ്', 'Address proof'), sign: t('ഒപ്പ്', 'Signature') };
+    const extra = await customCats();
+    const TAG = { pending: ['w', t('കാത്ത്', 'Waiting')], live: ['ok2', t('ലൈവ്', 'Live')], blocked: ['no', t('തടഞ്ഞു', 'Blocked')], rejected: ['no', t('തള്ളി', 'Rejected')] };
+    return shell(t('സെല്ലർമാർ', 'Sellers'), t(`${n.sa} സെല്ലർ`, `${n.sa} sellers`), <>
+      {search(t('കട, പേര്, ഫോൺ', 'Search shop, name or phone'))}
+      <Chips base="/admin?tab=sellers" on={f || 'all'} items={[['all', `${t('എല്ലാം', 'All')} ${n.sa}`], ['pending', `${t('കാത്ത്', 'Waiting')} ${counts.pending || 0}`], ['live', `${t('ലൈവ്', 'Live')} ${counts.live || 0}`], ['blocked', `${t('തടഞ്ഞത്', 'Blocked')} ${counts.blocked || 0}`]]} />
+      {!sellers.length && <div className="dc dk">{t('ആരുമില്ല.', 'Nobody here.')}</div>}
+      {sellers.map((x) => (<div key={x.id} className="dc">
+        <Li icon={x.shop.charAt(0).toUpperCase()} title={x.shop} sub={`${x.name} · ${x.district} · ${x.np} ${t('ഉൽപ്പന്നം', 'products')}`}><span className={'st ' + TAG[x.status]?.[0]}>{TAG[x.status]?.[1]}</span></Li>
+        {x.status === 'live' && <><form action={adminSet} className="pct"><input type="hidden" name="kind" value="sellerpct" /><input type="hidden" name="id" value={x.id} /><span>{t('ഈ സെല്ലറുടെ കമ്മീഷൻ %', 'Commission % for this seller')}</span><span className="row" style={{ gap: 6 }}><input name="to" defaultValue={x.pct ?? ''} placeholder={String(pct)} inputMode="numeric" aria-label="Commission" /><button className="go">✓</button></span></form>
+          <div className="pct"><span>{t('വിൽപ്പന', 'Sales')} {rs(x.sales)} · {t('കിട്ടാനുള്ളത്', 'due')}</span><b style={{ color: '#A12F14' }}>{rs(x.due)}</b></div></>}
+        {x.status === 'rejected' && <div className="addr">{t('തള്ളിയ കാരണം', 'Rejected because')}: {x.reason}</div>}
+        {x.status === 'pending' && <details className="fold"><summary className="dacts"><span className="go">{t('പരിശോധിച്ച് അംഗീകരിക്കൂ', 'Check & approve')}</span></summary><Check s={x} k={kycs[x.id]} has={docs.filter((d) => d.seller_id === x.id).map((d) => d.kind)} t={t} /></details>}
+        {kycs[x.id]?.other_cat && !extra.some((c) => c[1] === kycs[x.id].other_cat) && <form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 10 }}><input type="hidden" name="kind" value="category" /><input type="hidden" name="id" value={x.id} />
+          <b style={{ fontSize: 13 }}>{t('പുതിയ കാറ്റഗറി അപേക്ഷ', 'New category request')}</b><input className="f" name="ml" defaultValue={kycs[x.id].other_cat} maxLength={30} aria-label="Category name" /><input className="f" name="en" placeholder={t('ഇംഗ്ലീഷ് പേര് (വേണമെങ്കിൽ)', 'English name (optional)')} maxLength={30} /><button className="ol">{t('കാറ്റഗറി ചേർക്കുക', 'Add category')}</button></form>}
+        {kycs[x.id] && <Kyc k={kycs[x.id]} t={t} docs={docs.filter((d) => d.seller_id === x.id)} DOC={DOC} />}
+        <div className="dacts"><a className="ol" href={`tel:+91${x.phone}`}>📞 {t('വിളിക്കൂ', 'Call')}</a>
+          {x.status !== 'pending' && <a className="ol" target="_blank" rel="noreferrer" href={wa(kycs[x.id]?.whatsapp || x.phone, x.status === 'live' ? `RTOK: Your shop "${x.shop}" is approved. You can add products now: https://rtok.vercel.app/seller` : x.status === 'rejected' ? `RTOK: Your application needs a correction: ${x.reason}. Please correct and send again: https://rtok.vercel.app/seller` : `RTOK: ${x.shop}`)}>WhatsApp</a>}
+          {x.status === 'blocked' && <Act kind="seller" id={x.id} to="live" label={t('തടസ്സം നീക്കുക', 'Unblock')} />}{x.status === 'live' && <Act kind="seller" id={x.id} to="blocked" label={t('തടയുക', 'Block')} />}</div>
+      </div>))}</>);
+  }
+
+  if (tab === 'products') {
+    const counts = Object.fromEntries((await q('select status, count(*)::int c from products group by status')).map((x) => [x.status, x.c]));
+    const st = ['pending', 'live', 'blocked'].includes(f) ? f : n.pp ? 'pending' : 'live';
+    const rows = await q(`select p.id,p.name,p.unit,p.status,p.video,p.amount,s.shop,s.pct,(select count(*)::int from photos h where h.product_id=p.id) photos from products p join sellers s on s.id=p.seller_id
+      where p.status=$1 and ($2='' or p.name ilike $3 or s.shop ilike $3) order by p.created desc limit 100`, [st, s, like]);
+    return shell(t('ഉൽപ്പന്നങ്ങൾ', 'Products'), t(`${n.pa} ഉൽപ്പന്നം`, `${n.pa} products`), <>
+      {search(t('ഉൽപ്പന്നം അല്ലെങ്കിൽ കട', 'Search product or shop'))}
+      <Chips base="/admin?tab=products" on={st} items={[['pending', `${t('കാത്ത്', 'Waiting')} ${counts.pending || 0}`], ['live', `${t('ലൈവ്', 'Live')} ${counts.live || 0}`], ['blocked', `${t('തടഞ്ഞത്', 'Blocked')} ${counts.blocked || 0}`]]} />
+      {!rows.length && <div className="dc dk">{t('ഒന്നുമില്ല.', 'Nothing here.')}</div>}
+      {rows.map((p) => { const price = sellPrice(p.amount, p.pct ?? pct); return (<div key={p.id} className="dc"><div className="li">{p.photos ? <img className="dthumb" src={`/img/${p.id}/0`} alt="" /> : <div className="av">📦</div>}<div className="x"><b>{p.name} {p.unit}</b><span className="m">{p.shop}</span><span className="m">{t('വില', 'Site')} ₹{price} · {t('സെല്ലർ', 'Seller')} ₹{p.amount} · <b style={{ display: 'inline', color: 'var(--ok)' }}>{t('താങ്കൾ', 'You')} ₹{price - p.amount}</b></span></div></div>
+        <div className="dacts">{p.status !== 'live' && <Act kind="product" id={p.id} to="live" cls="go" label={t('അംഗീകരിക്കുക', 'Approve')} />}
+          {p.status === 'live' && <a className="ol" href={`/product/${p.id}`}>{t('കാണൂ', 'View')}</a>}{p.video && <a className="ol" target="_blank" rel="noreferrer" href={`https://youtube.com/shorts/${p.video}`}>▶ {t('വീഡിയോ', 'Video')}</a>}
+          {p.status !== 'blocked' && <Act kind="product" id={p.id} to="blocked" label={t('തടയുക', 'Block')} />}</div></div>); })}</>);
+  }
+
+  if (tab === 'orders') {
+    const counts = Object.fromEntries((await q('select status, count(*)::int c from orders group by status')).map((x) => [x.status, x.c]));
+    const st = ['new', 'shipped', 'delivered', 'cancelled', 'complaint', 'late', 'returns'].includes(f) ? f : 'new';
+    const W = { complaint: `o.complaint<>''`, late: `o.status='new' and o.created < now() - interval '2 days'`, returns: 'false' }[st] || `o.status='${st}'`;
+    const rows = await q(`select o.*, p.name, s.shop, s.phone sphone from orders o join products p on p.id=o.product_id join sellers s on s.id=o.seller_id
+      where ${W} and ($1='' or o.code ilike $2 or o.phone like $2) order by o.created desc limit 100`, [s, like]);
+    const S = { new: ['w', t('പുതിയത്', 'New')], shipped: ['ok2', t('അയച്ചു', 'Shipped')], delivered: ['ok2', t('എത്തി', 'Delivered')], cancelled: ['no', t('റദ്ദാക്കി', 'Cancelled')] };
+    return shell(t('ഓർഡറുകൾ', 'Orders'), '', <>
+      {search(t('ഓർഡർ നമ്പർ അല്ലെങ്കിൽ ഫോൺ', 'Search order number or phone'))}
+      <Chips base="/admin?tab=orders" on={st} items={[['new', `${t('പുതിയത്', 'New')} ${counts.new || 0}`], ['shipped', `${t('അയച്ചത്', 'Shipped')} ${counts.shipped || 0}`], ['delivered', `${t('എത്തി', 'Delivered')} ${counts.delivered || 0}`], ['cancelled', `${t('റദ്ദ്', 'Cancelled')} ${counts.cancelled || 0}`], ['complaint', `${t('പരാതി', 'Complaints')} ${n.cm}`], ['late', `${t('വൈകി', 'Late')} ${n.late}`]]} />
+      {!rows.length && <div className="dc dk">{t('ഒന്നുമില്ല.', 'Nothing here.')}</div>}
+      {rows.map((o) => (<div key={o.id} className="dc"><Li title={`${o.code} · ${rs(o.price * o.qty + o.ship)}`} sub={`${o.name} ${o.unit} × ${o.qty} · ${o.shop}`}><span className={'st ' + (o.complaint ? 'no' : S[o.status][0])}>{o.complaint ? t('പരാതി', 'Complaint') : S[o.status][1]}</span></Li>
+        <div className="addr">{o.buyer} · {o.phone} · {t('കമ്മീഷൻ', 'commission')} ₹{o.commission}{o.tracking && <><br />{o.courier}: {o.tracking}</>}{o.complaint && <><br />⚠ {o.complaint}</>}</div>
+        <div className="dacts">{['new', 'shipped'].includes(o.status) && <Act kind="order" id={o.id} to="delivered" cls="go" label={t('എത്തി', 'Delivered')} />}
+          <a className="ol" target="_blank" rel="noreferrer" href={wa(o.sphone, 'RTOK: ' + o.code + ' https://rtok.vercel.app/seller')}>{t('സെല്ലറെ WhatsApp', 'WhatsApp seller')}</a>
+          {['new', 'shipped'].includes(o.status) && <Act kind="order" id={o.id} to="cancelled" label={t('റദ്ദാക്കുക', 'Cancel')} />}</div></div>))}</>);
+  }
+
+  if (tab === 'payments') {
+    const due = await q(`select s.id, s.shop, sum(o.commission)::int v, count(*)::int n from orders o join sellers s on s.id=o.seller_id where o.status='delivered' and not o.paid and o.commission>0
+      and not exists(select 1 from returns r where r.order_id=o.id and r.status<>'rejected') group by s.id, s.shop order by v desc`);
+    const [got] = await q('select coalesce(sum(commission),0)::int v from orders where paid');
+    const hist = await q(`select s.shop, to_char(coalesce(o.paid_at,o.created) at time zone 'Asia/Kolkata','DD Mon') d, sum(o.commission)::int v, max(coalesce(o.paid_at,o.created)) m from orders o join sellers s on s.id=o.seller_id where o.paid group by s.shop, d order by m desc limit 30`);
+    return shell(t('പേയ്മെൻ്റ്', 'Payments'), t('കമ്മീഷൻ', 'Commission'), <>
+      <div className="g2"><Kpi hero label={t('കിട്ടാനുള്ളത്', 'To collect')} value={rs(due.reduce((a, x) => a + x.v, 0))} sub={t(`${due.length} സെല്ലർ`, `${due.length} sellers`)} /><Kpi label={t('കിട്ടിയത്', 'Received')} value={rs(got.v)} sub={t('ഇതുവരെ', 'all time')} /></div>
+      <form action={adminSet} className="dc"><input type="hidden" name="kind" value="commission" /><div className="pct" style={{ margin: 0 }}><span>{t('സാധാരണ കമ്മീഷൻ %', 'Default commission %')}</span><span className="row" style={{ gap: 8 }}><input name="to" defaultValue={pct} inputMode="numeric" aria-label="Commission" /><button className="go">{t('സേവ്', 'Save')}</button></span></div></form>
+      <div className="dh">{t('സെല്ലർമാരിൽനിന്ന് കിട്ടാനുള്ളത്', 'Due from sellers')}</div>
+      <div className="dc">{due.length ? due.map((x) => <Li key={x.id} icon={x.shop.charAt(0)} title={x.shop} sub={t(`${x.n} ഓർഡർ`, `${x.n} delivered orders`)}><div style={{ textAlign: 'right' }}><b>{rs(x.v)}</b><Act kind="sellerpaid" id={x.id} to="" cls="go" label={t('കിട്ടി', 'Received')} /></div></Li>) : <div className="dk">{t('ഒന്നുമില്ല ✓', 'Nothing due ✓')}</div>}</div>
+      <div className="dh">{t('ചരിത്രം', 'History')}</div>
+      <div className="dc">{hist.length ? hist.map((x, i) => <Li key={i} icon="✓" title={x.shop} sub={x.d}><b style={{ color: 'var(--ok)' }}>{rs(x.v)}</b></Li>) : <div className="dk">{t('ഇതുവരെ ഇല്ല.', 'None yet.')}</div>}</div></>);
+  }
+
+  // more tools
+  const [banner] = await q(`select value from settings where key='banner'`);
+  const reviews = await q(`select r.*, p.name pname from reviews r join products p on p.id=r.product_id order by r.created desc limit 30`);
   const extra = await customCats();
-  const products = await q(`select p.id,p.name,p.status,p.video,p.amount,s.shop from products p join sellers s on s.id=p.seller_id order by (p.status='pending') desc, p.created desc limit 100`);
-  const orders = await q('select o.*, s.shop, s.phone sphone from orders o join sellers s on s.id=o.seller_id order by o.created desc limit 100');
-  const earned = orders.filter((o) => o.status === 'delivered' && o.paid).reduce((a, o) => a + o.commission, 0);
-  return (<><Header lang={lang} title="Admin" />
-    <Notify role="admin" L={notifyText(t)} />
-    <div className="sec"><div className="row"><span>{t('കിട്ടിയ കമ്മീഷൻ', 'Commission received')}</span><span className="price">₹{earned}</span></div>
-      <form action={adminSet} className="row"><input type="hidden" name="kind" value="commission" /><span>{t('കമ്മീഷൻ %', 'Commission %')}</span><input className="f" name="to" defaultValue={pct} style={{ width: 80 }} inputMode="numeric" /><button className="btn">✓</button></form></div>
-    <div className="sec"><h2>{t('സെല്ലർമാർ', 'Sellers')}</h2>{sellers.map((s) => (<div key={s.id} style={{ borderTop: '1px solid var(--ln)', paddingTop: 8 }}><b>{s.shop}</b> <span className="off">{s.status}</span><div className="mut">{s.name} · {s.phone} · {s.place}, {s.district}<br />FSSAI: {s.fssai || '—'} · GST: {s.gst || '—'}</div>
-      {kycs[s.id] && <Kyc k={kycs[s.id]} t={t} docs={docs.filter((d) => d.seller_id === s.id)} DOC={DOC} />}
-      {kycs[s.id]?.other_cat && !extra.some((c) => c[1] === kycs[s.id].other_cat) && <form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '6px 0' }}><input type="hidden" name="kind" value="category" /><input type="hidden" name="id" value={s.id} />
-        <b style={{ fontSize: 13 }}>{t('പുതിയ കാറ്റഗറി അപേക്ഷ', 'New category request')}</b><input className="f" name="ml" defaultValue={kycs[s.id].other_cat} maxLength={30} aria-label="Category name" /><input className="f" name="en" placeholder={t('ഇംഗ്ലീഷ് പേര് (വേണമെങ്കിൽ)', 'English name (optional)')} maxLength={30} />
-        <button className="btn">{t('കാറ്റഗറി ചേർക്കുക', 'Add category')}</button></form>}
-      {s.status === 'pending' && <Check s={s} k={kycs[s.id]} has={docs.filter((d) => d.seller_id === s.id).map((d) => d.kind)} t={t} />}
-      {s.status === 'rejected' && <div className="mut">{t('തള്ളിയ കാരണം', 'Rejected because')}: {s.reason}</div>}
-      <div className="row" style={{ justifyContent: 'flex-start' }}>{s.status === 'blocked' && <Act kind="seller" id={s.id} to="live" label={t('തടസ്സം നീക്കുക', 'Unblock')} />}{s.status === 'live' && <Act kind="seller" id={s.id} to="blocked" label={t('തടയുക', 'Block')} />}
-        {['live', 'rejected'].includes(s.status) && <a className="btn" style={{ minHeight: 44 }} target="_blank" rel="noreferrer" href={`https://wa.me/91${kycs[s.id]?.whatsapp || s.phone}?text=${encodeURIComponent(s.status === 'live' ? `RTOK: Your shop "${s.shop}" is approved. You can add products now: https://rtok.vercel.app/seller` : `RTOK: Your application needs a correction: ${s.reason}. Please correct and send again: https://rtok.vercel.app/seller`)}`}>{t('WhatsApp-ൽ അറിയിക്കുക', 'Tell on WhatsApp')}</a>}</div></div>))}</div>
-    <div className="sec"><h2>{t('ഉൽപ്പന്നങ്ങൾ', 'Products')}</h2>{products.map((p) => (<div key={p.id} style={{ borderTop: '1px solid var(--ln)', paddingTop: 8 }}><b>{p.name}</b> <span className="off">{p.status}</span><div className="mut">{p.shop} · ₹{p.amount}{p.video && <> · <a href={`https://youtube.com/shorts/${p.video}`} target="_blank" rel="noreferrer">▶ {t('വീഡിയോ കാണൂ', 'watch video')}</a></>}</div><img src={`/img/${p.id}/0`} alt="" style={{ width: 90, height: 90, objectFit: 'cover', borderRadius: 8 }} />
-      <div className="row" style={{ justifyContent: 'flex-start' }}><Act kind="product" id={p.id} to="live" label={t('അംഗീകരിക്കുക', 'Approve')} /><Act kind="product" id={p.id} to="blocked" label={t('തടയുക', 'Block')} /></div></div>))}</div>
-    <div className="sec"><h2>{t('ഓർഡറുകൾ', 'Orders')}</h2>{orders.map((o) => (<div key={o.id} style={{ borderTop: '1px solid var(--ln)', paddingTop: 8 }}><b>{o.code}</b> <span className="off">{o.status}{o.paid ? ' · commission received' : ''}</span>
-      <div className="mut">{o.shop} ({o.sphone}) · ₹{o.price * o.qty + o.ship} · commission ₹{o.commission}<br />{o.buyer} · {o.phone}{o.tracking && <><br />{o.courier}: {o.tracking}</>}{o.complaint && <><br /><b>⚠ {o.complaint}</b></>}</div>
-      <div className="row" style={{ justifyContent: 'flex-start' }}>{['new', 'shipped'].includes(o.status) && <><Act kind="order" id={o.id} to="delivered" label={t('എത്തി', 'Delivered')} /><Act kind="order" id={o.id} to="cancelled" label={t('റദ്ദാക്കുക', 'Cancel')} /></>}{o.status === 'delivered' && !o.paid && <Act kind="paid" id={o.id} to="" label={t('കമ്മീഷൻ കിട്ടി', 'Commission received')} />}
-        <a className="btn" style={{ minHeight: 44 }} target="_blank" rel="noreferrer" href={`https://wa.me/91${o.sphone}?text=${encodeURIComponent('RTOK: പുതിയ ഓർഡർ ' + o.code + '. സൈറ്റിൽ ലോഗിൻ ചെയ്ത് നോക്കൂ.')}`}>WhatsApp</a></div></div>))}</div></>);
+  const top = await q(`select p.name, s.district, sum(o.qty)::int n, sum(o.price*o.qty)::int v from orders o join products p on p.id=o.product_id join sellers s on s.id=o.seller_id where o.status<>'cancelled' and ${monthOf('o.created')} group by p.name, s.district order by v desc limit 5`);
+  const Fold = ({ icon, title, sub, children }) => (<details className="dc fold"><summary><Li icon={icon} title={title} sub={sub}><span className="ol">{t('തുറക്കൂ', 'Open')}</span></Li></summary>{children}</details>);
+  return shell(t('കൂടുതൽ', 'More tools'), 'Admin', <>
+    <div className="dc"><Li icon="⚠" title={t('പരാതി, റിട്ടേൺ', 'Complaints and returns')} sub={t(`${n.cm + n.ret} തുറന്നത്`, `${n.cm + n.ret} open`)}><a className="go" href="/admin?tab=orders&f=complaint">{t('തുറക്കൂ', 'Open')}</a></Li>
+      <Li icon="⏰" title={t('വൈകിയ ഓർഡർ', 'Late orders')} sub={t(`${n.late} എണ്ണം`, `${n.late} not sent after 2 days`)}><a className="ol" href="/admin?tab=orders&f=late">{t('തുറക്കൂ', 'Open')}</a></Li></div>
+    <Fold icon="🖼️" title={t('ഹോം പേജ് ഓഫർ ബാനർ', 'Home page offer banner')} sub={banner?.value || t('ഇപ്പോൾ ഇല്ല', 'Off')}><form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><input type="hidden" name="kind" value="banner" /><input className="f" name="text" defaultValue={banner?.value} maxLength={120} placeholder={t('ഉദാ: ക്രിസ്മസ് ഓഫർ', 'e.g. New Year offers are here')} /><button className="go">{t('സേവ് (കാലിയാക്കിയാൽ മാറും)', 'Save (empty removes it)')}</button></form></Fold>
+    <Fold icon="⭐" title={t('കസ്റ്റമർ റിവ്യൂ', 'Customer reviews')} sub={t('തെറ്റായതോ മോശമായതോ മറയ്ക്കാം', 'Hide wrong or rude ones')}>{reviews.length ? reviews.map((r) => <Li key={r.order_id} title={`${'★'.repeat(r.stars)} ${r.name} · ${r.pname}`} sub={r.body}><Act kind="review" id={r.order_id} to={r.hidden ? 'show' : 'hide'} label={r.hidden ? t('കാണിക്കൂ', 'Show') : t('മറയ്ക്കൂ', 'Hide')} /></Li>) : <div className="dk">{t('റിവ്യൂ ഇല്ല.', 'No reviews yet.')}</div>}</Fold>
+    <Fold icon="📣" title={t('എല്ലാ സെല്ലർക്കും മെസേജ്', 'Message all sellers')} sub={t('ഫോൺ നോട്ടിഫിക്കേഷൻ', 'Phone notification')}><form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><input type="hidden" name="kind" value="message" /><textarea className="f" name="text" required maxLength={200} rows={2} /><button className="go">{t('അയക്കൂ', 'Send')}</button></form></Fold>
+    <Fold icon="🗂️" title={t('കാറ്റഗറി', 'Categories')} sub={t('പുതിയത് ചേർക്കാം', 'Add a new one')}>{extra.map((c) => <Li key={c[0]} title={c[1]} sub={c[2]} />)}<form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}><input type="hidden" name="kind" value="category" /><input className="f" name="ml" required maxLength={30} placeholder={t('പേര് (മലയാളം)', 'Name (Malayalam)')} /><input className="f" name="en" maxLength={30} placeholder={t('ഇംഗ്ലീഷ് പേര്', 'English name')} /><button className="go">{t('ചേർക്കൂ', 'Add')}</button></form></Fold>
+    <Fold icon="📊" title={t('റിപ്പോർട്ട്', 'Reports')} sub={t('ഈ മാസം കൂടുതൽ വിറ്റത്', 'Best sellers and this month')}>{top.map((x, i) => <Li key={i} title={x.name} sub={`${x.district} · ${x.n}`}><b>{rs(x.v)}</b></Li>)}<div className="dacts"><a className="ol" href="/admin/report?type=orders" download>⬇ {t('ഓർഡർ (Excel)', 'Orders (Excel)')}</a><a className="ol" href="/admin/report?type=sellers" download>⬇ {t('സെല്ലർ (Excel)', 'Sellers (Excel)')}</a></div></Fold>
+    <Notify role="admin" L={notifyText(t)} /></>);
 }

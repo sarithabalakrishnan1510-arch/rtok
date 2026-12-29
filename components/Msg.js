@@ -15,6 +15,7 @@ const M = {
   needlogin: ['ഓർഡർ ചെയ്യാൻ ലോഗിൻ ചെയ്യൂ.', 'Please sign in to order.'],
   checks: ['അംഗീകരിക്കുന്നതിന് മുമ്പ് എല്ലാം ടിക്ക് ചെയ്യൂ.', 'Tick every check before approving.'],
   reason: ['തള്ളാനുള്ള കാരണം എഴുതൂ.', 'Write the reason for rejecting.'],
+  sent: ['അയച്ചു.', 'Sent.'],
   thanks: ['റിവ്യൂവിന് നന്ദി.', 'Thanks for the review.'],
 };
-export default function Msg({ m, t }) { if (!Object.hasOwn(M, m || '')) return null; return <div className={'note ' + (['added', 'saved', 'thanks'].includes(m) ? 'ok' : 'err')}>{t(...M[m])}</div>; }
+export default function Msg({ m, t }) { if (!Object.hasOwn(M, m || '')) return null; return <div className={'note ' + (['added', 'saved', 'thanks', 'sent'].includes(m) ? 'ok' : 'err')}>{t(...M[m])}</div>; }

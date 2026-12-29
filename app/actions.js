@@ -234,12 +234,12 @@ async function decideSeller(id, to, f) {
   if (to === 'live') {
     if (s.status === 'pending') {
       const need = s.kyc ? ['pan', 'acc', 'gst', 'phone', ...(s.fssai ? ['fssai'] : [])] : ['phone'];
-      if (need.some((k) => f.get('ck_' + k) !== 'on')) back('/admin', 'checks');
+      if (need.some((k) => f.get('ck_' + k) !== 'on')) back('/admin?tab=sellers', 'checks');
     } else if (s.status !== 'blocked') return;
   } else if (to === 'rejected') {
     reason = clean(f.get('reason'), 300);
     if (s.status !== 'pending') return;
-    if (!reason) back('/admin', 'reason');
+    if (!reason) back('/admin?tab=sellers', 'reason');
   } else if (to !== 'blocked') return;
   await q('update sellers set status=$1, reason=$2 where id=$3', [to, reason, id]);
   const [title, body] = to === 'live' ? ['Your RTOK shop is approved ✓', `${s.shop}: you can add products now.`]
@@ -254,7 +254,7 @@ export async function adminSet(f) {
   if (kind === 'seller') await decideSeller(id, to, f);
   if (kind === 'product' && ['live', 'blocked'].includes(to)) await q('update products set status=$1 where id=$2', [to, id]);
   if (kind === 'order' && ['delivered', 'cancelled'].includes(to)) {
-    const [o] = await q(`update orders set status=$1 where id=$2 and status in ('new','shipped') returning product_id, qty`, [to, id]);
+    const [o] = await q(`update orders set status=$1, delivered_at=case when $1='delivered' then now() end where id=$2 and status in ('new','shipped') returning product_id, qty`, [to, id]);
     if (o && to === 'cancelled') await q('update products set stock=stock+$1 where id=$2 and not made_to_order', [o.qty, o.product_id]);
   }
   if (kind === 'category') {
@@ -262,7 +262,19 @@ export async function adminSet(f) {
     if (ml) await q('insert into categories(ml,en) values($1,$2) on conflict(ml) do nothing', [ml, clean(f.get('en'), 30)]);
     revalidatePath('/', 'layout');
   }
-  if (kind === 'paid') await q('update orders set paid=true where id=$1', [id]);
+  if (kind === 'paid') await q('update orders set paid=true, paid_at=now() where id=$1', [id]);
+  if (kind === 'sellerpaid') await q(`update orders o set paid=true, paid_at=now() where seller_id=$1 and status='delivered' and not paid and not exists(select 1 from returns r where r.order_id=o.id and r.status not in ('rejected'))`, [id]);
+  if (kind === 'sellerpct') { const n = to === '' ? null : int(to, 0, 50); if (to === '' || n !== null) await q('update sellers set pct=$1 where id=$2', [n, id]); revalidatePath('/', 'layout'); }
+  if (kind === 'review') { await q('update reviews set hidden=$1 where order_id=$2', [to === 'hide', id]); revalidatePath('/', 'layout'); }
+  if (kind === 'banner') { await q(`insert into settings(key,value) values('banner',$1) on conflict(key) do update set value=$1`, [clean(f.get('text'), 120)]); revalidatePath('/', 'layout'); }
+  if (kind === 'message') {
+    const text = clean(f.get('text'), 200);
+    if (!text) back('/admin?tab=more', 'bad');
+    const rows = await q(`select id, customer_id from sellers where status='live'`);
+    const msg = { title: 'RTOK', body: text, url: '/seller', tag: 'msg' + Date.now() };
+    for (const s of rows) { await notify('seller', s.id, msg); }
+    back('/admin?tab=more', 'sent');
+  }
   if (kind === 'commission') { const n = int(to, 0, 50); if (n !== null) await q(`insert into settings(key,value) values('commission',$1) on conflict(key) do update set value=$1`, [String(n)]); }
   revalidatePath('/admin');
 }
