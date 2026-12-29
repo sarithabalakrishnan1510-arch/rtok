@@ -9,7 +9,8 @@ import { addrFrom, saveAddress } from '../lib/addressSave';
 import { refundOrder } from '../lib/pay';
 import { ready } from '../lib/payout';
 import { sellerId } from '../lib/seller';
-import { DISTRICTS, FOOD, DOCS, clean, int, phone, youtubeId, json } from '../lib/util';
+import { allCats } from '../lib/cats';
+import { DISTRICTS, FOOD, DOCS, isFoodCat, isOther, clean, int, phone, youtubeId, json } from '../lib/util';
 import { readSeller, sellerArgs, sellerSql } from '../lib/sellerInput';
 import { createProduct } from '../lib/product';
 
@@ -145,6 +146,21 @@ async function decideSeller(id, to, f) {
   await notify('seller', id, msg);
   if (s.customer_id) await notify('cust', s.customer_id, msg);
 }
+// an unlisted ("Other") product is moved to a listed or new category when it is approved; food stays food
+async function placeOther(id, f) {
+  const [p] = await q('select category from products where id=$1', [id]);
+  if (!p || !isOther(p.category)) return;
+  const food = p.category === 'otherf', ml = clean(f.get('newml'), 30);
+  let to = clean(f.get('cat'), 12);
+  if (ml) {
+    await q('insert into categories(ml,en,food) values($1,$2,$3) on conflict(ml) do nothing', [ml, clean(f.get('newen'), 30), food]);
+    const [c] = await q('select id, food from categories where ml=$1', [ml]);
+    if (c) to = (c.food ? 'cf' : 'c') + c.id;
+  }
+  if (!to || isFoodCat(to) !== food || !(await allCats()).some((c) => c[0] === to)) return;
+  await q('update products set category=$1 where id=$2', [to, id]);
+  revalidatePath('/', 'layout');
+}
 export async function adminSet(f) {
   await need('admin', '/admin');
   const kind = f.get('kind'), id = int(f.get('id'), 1, 2e9), to = clean(f.get('to'), 20);
@@ -153,7 +169,10 @@ export async function adminSet(f) {
     // from the application page, go back to the seller list
     if (f.get('from') === 'app') { revalidatePath('/admin'); back('/admin?tab=sellers', 'saved'); }
   }
-  if (kind === 'product' && ['live', 'blocked'].includes(to)) await q('update products set status=$1 where id=$2', [to, id]);
+  if (kind === 'product' && ['live', 'blocked'].includes(to)) {
+    await q('update products set status=$1 where id=$2', [to, id]);
+    if (to === 'live') await placeOther(id, f);
+  }
   if (kind === 'order' && ['delivered', 'cancelled'].includes(to)) {
     // a paid order that is cancelled goes back to the buyer first; if the refund fails the order stays as it is
     if (to === 'cancelled') {
@@ -166,7 +185,7 @@ export async function adminSet(f) {
   }
   if (kind === 'category') {
     const ml = clean(f.get('ml'), 30);
-    if (ml) await q('insert into categories(ml,en) values($1,$2) on conflict(ml) do nothing', [ml, clean(f.get('en'), 30)]);
+    if (ml) await q('insert into categories(ml,en,food) values($1,$2,$3) on conflict(ml) do nothing', [ml, clean(f.get('en'), 30), f.get('food') === 'on']);
     revalidatePath('/', 'layout');
   }
   // the admin has sent the money by bank transfer: mark exactly the orders that were shown

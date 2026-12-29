@@ -2,8 +2,8 @@ import { getT } from '../../lib/i18n';
 import { q, hasDb } from '../../lib/db';
 import { session } from '../../lib/auth';
 import { commission } from '../../lib/data';
-import { customCats } from '../../lib/cats';
-import { clean, sellPrice } from '../../lib/util';
+import { allCats, customCats } from '../../lib/cats';
+import { clean, sellPrice, json, isOther, isFoodCat } from '../../lib/util';
 import { week, today, notRefunded, monthOf } from '../../lib/stats';
 import { adminReturn } from '../returnActions';
 import { REASONS, badge, stepAt, stepLabels } from '../../lib/returns';
@@ -103,7 +103,7 @@ export default async function Admin({ searchParams }) {
         {x.status === 'rejected' && <div className="addr">{t('തള്ളിയ കാരണം', 'Rejected because')}: {x.reason}</div>}
         {x.status === 'pending' && <div className="dacts"><a className="go" href={`/admin?tab=sellers&app=${x.id}`}>{t('പരിശോധിച്ച് അംഗീകരിക്കൂ', 'Check & approve')}</a></div>}
         {kycs[x.id]?.other_cat && !extra.some((c) => c[1] === kycs[x.id].other_cat) && <form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 10 }}><input type="hidden" name="kind" value="category" /><input type="hidden" name="id" value={x.id} />
-          <b style={{ fontSize: 13 }}>{t('പുതിയ കാറ്റഗറി അപേക്ഷ', 'New category request')}</b><input className="f" name="ml" defaultValue={kycs[x.id].other_cat} maxLength={30} aria-label="Category name" /><input className="f" name="en" placeholder={t('ഇംഗ്ലീഷ് പേര് (വേണമെങ്കിൽ)', 'English name (optional)')} maxLength={30} /><button className="ol">{t('കാറ്റഗറി ചേർക്കുക', 'Add category')}</button></form>}
+          <b style={{ fontSize: 13 }}>{t('പുതിയ കാറ്റഗറി അപേക്ഷ', 'New category request')}</b><label className="row" style={{ justifyContent: 'flex-start' }}><input type="checkbox" name="food" /> {t('ഇത് ഭക്ഷണ വിഭാഗമാണ്', 'This is a food category')}</label><input className="f" name="ml" defaultValue={kycs[x.id].other_cat} maxLength={30} aria-label="Category name" /><input className="f" name="en" placeholder={t('ഇംഗ്ലീഷ് പേര് (വേണമെങ്കിൽ)', 'English name (optional)')} maxLength={30} /><button className="ol">{t('കാറ്റഗറി ചേർക്കുക', 'Add category')}</button></form>}
         {x.status !== 'pending' && <div className="dacts"><a className="ol" href={`/admin?tab=sellers&edit=${x.id}`}>✏️ {t('വിവരം തിരുത്തുക', 'Edit details')}</a>{x.status === 'live' && <a className="ol" href={`/admin?tab=sellers&product=${x.id}`}>＋ {t('ഉൽപ്പന്നം', 'Add product')}</a>}</div>}
         <div className="dacts">{x.status !== 'pending' && <a className="ol" href={`/admin?tab=sellers&app=${x.id}`}>{t('മുഴുവൻ വിവരം', 'Full details')}</a>}<a className="ol" href={`tel:+91${x.phone}`}>📞 {t('വിളിക്കൂ', 'Call')}</a>
           {x.status !== 'pending' && <a className="ol" target="_blank" rel="noreferrer" href={wa(kycs[x.id]?.whatsapp || x.phone, x.status === 'live' ? `RTOK: Your shop "${x.shop}" is approved. You can add products now: https://rtok.vercel.app/seller` : x.status === 'rejected' ? `RTOK: Your application needs a correction: ${x.reason}. Please correct and send again: https://rtok.vercel.app/seller` : `RTOK: ${x.shop}`)}>WhatsApp</a>}
@@ -114,16 +114,25 @@ export default async function Admin({ searchParams }) {
   if (tab === 'products') {
     const counts = Object.fromEntries((await q('select status, count(*)::int c from products group by status')).map((x) => [x.status, x.c]));
     const st = ['pending', 'live', 'blocked'].includes(f) ? f : n.pp ? 'pending' : 'live';
-    const rows = await q(`select p.id,p.name,p.unit,p.status,p.video,p.amount,s.shop,s.pct,(select count(*)::int from photos h where h.product_id=p.id) photos from products p join sellers s on s.id=p.seller_id
+    const rows = await q(`select p.id,p.name,p.unit,p.status,p.video,p.amount,p.category,p.specs,s.shop,s.pct,(select count(*)::int from photos h where h.product_id=p.id) photos from products p join sellers s on s.id=p.seller_id
       where p.status=$1 and ($2='' or p.name ilike $3 or s.shop ilike $3) order by p.created desc limit 100`, [st, s, like]);
+    const cats = await allCats();
     return shell(t('ഉൽപ്പന്നങ്ങൾ', 'Products'), t(`${n.pa} ഉൽപ്പന്നം`, `${n.pa} products`), <>
       {search(t('ഉൽപ്പന്നം അല്ലെങ്കിൽ കട', 'Search product or shop'))}
       <Chips base="/admin?tab=products" on={st} items={[['pending', `${t('കാത്ത്', 'Waiting')} ${counts.pending || 0}`], ['live', `${t('ലൈവ്', 'Live')} ${counts.live || 0}`], ['blocked', `${t('തടഞ്ഞത്', 'Blocked')} ${counts.blocked || 0}`]]} />
       {!rows.length && <div className="dc dk">{t('ഒന്നുമില്ല.', 'Nothing here.')}</div>}
       {rows.map((p) => { const price = sellPrice(p.amount, p.pct ?? pct); return (<div key={p.id} className="dc"><div className="li">{p.photos ? <img className="dthumb" src={`/img/${p.id}/0`} alt="" /> : <div className="av">📦</div>}<div className="x"><b>{p.name} {p.unit}</b><span className="m">{p.shop}</span><span className="m">{t('വില', 'Site')} ₹{price} · {t('സെല്ലർ', 'Seller')} ₹{p.amount} · <b style={{ display: 'inline', color: 'var(--ok)' }}>{t('താങ്കൾ', 'You')} ₹{price - p.amount}</b></span></div></div>
-        <div className="dacts">{p.status !== 'live' && <Act kind="product" id={p.id} to="live" cls="go" label={t('അംഗീകരിക്കുക', 'Approve')} />}
+        <div className="dacts">{p.status !== 'live' && !isOther(p.category) && <Act kind="product" id={p.id} to="live" cls="go" label={t('അംഗീകരിക്കുക', 'Approve')} />}
           {p.status === 'live' && <a className="ol" href={`/product/${p.id}`}>{t('കാണൂ', 'View')}</a>}{p.video && <a className="ol" target="_blank" rel="noreferrer" href={`https://youtube.com/shorts/${p.video}`}>▶ {t('വീഡിയോ', 'Video')}</a>}
-          {p.status !== 'blocked' && <Act kind="product" id={p.id} to="blocked" label={t('തടയുക', 'Block')} />}</div></div>); })}</>);
+          {p.status !== 'blocked' && <Act kind="product" id={p.id} to="blocked" label={t('തടയുക', 'Block')} />}</div>
+        {isOther(p.category) && p.status !== 'blocked' && <form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 10 }}>
+          <input type="hidden" name="kind" value="product" /><input type="hidden" name="id" value={p.id} /><input type="hidden" name="to" value="live" />
+          <b style={{ fontSize: 13 }}>{t('പട്ടികയിൽ ഇല്ലാത്തത്', 'Not in the list')}: {json(p.specs, {}).what} ({p.category === 'otherf' ? t('ഭക്ഷണം', 'food') : t('ഭക്ഷണം അല്ല', 'not food')})</b>
+          <select className="f" name="cat" defaultValue=""><option value="">{t('"മറ്റുള്ളവ"-ൽ തന്നെ വെക്കുക', 'Keep under Other')}</option>{cats.filter((c) => isFoodCat(c[0]) === (p.category === 'otherf')).map((c) => <option key={c[0]} value={c[0]}>{t(c[1], c[2])}</option>)}</select>
+          <input className="f" name="newml" maxLength={30} placeholder={t('അല്ലെങ്കിൽ പുതിയ വിഭാഗം (മലയാളം)', 'Or a new category (Malayalam)')} />
+          <input className="f" name="newen" maxLength={30} placeholder={t('പുതിയ വിഭാഗം (English)', 'New category (English)')} />
+          <button className="abig go">{p.status === 'live' ? t('വിഭാഗം മാറ്റുക', 'Change category') : t('അംഗീകരിക്കുക', 'Approve')}</button>
+        </form>}</div>); })}</>);
   }
 
   if (tab === 'orders') {
@@ -206,7 +215,7 @@ export default async function Admin({ searchParams }) {
     <Fold icon="🖼️" title={t('ഹോം പേജ് ഓഫർ ബാനർ', 'Home page offer banner')} sub={banner?.value || t('ഇപ്പോൾ ഇല്ല', 'Off')}><form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><input type="hidden" name="kind" value="banner" /><input className="f" name="text" defaultValue={banner?.value} maxLength={120} placeholder={t('ഉദാ: ക്രിസ്മസ് ഓഫർ', 'e.g. New Year offers are here')} /><button className="go">{t('സേവ് (കാലിയാക്കിയാൽ മാറും)', 'Save (empty removes it)')}</button></form></Fold>
     <Fold icon="⭐" title={t('കസ്റ്റമർ റിവ്യൂ', 'Customer reviews')} sub={t('തെറ്റായതോ മോശമായതോ മറയ്ക്കാം', 'Hide wrong or rude ones')}>{reviews.length ? reviews.map((r) => <Li key={r.order_id} title={`${'★'.repeat(r.stars)} ${r.name} · ${r.pname}`} sub={r.body}><Act kind="review" id={r.order_id} to={r.hidden ? 'show' : 'hide'} label={r.hidden ? t('കാണിക്കൂ', 'Show') : t('മറയ്ക്കൂ', 'Hide')} /></Li>) : <div className="dk">{t('റിവ്യൂ ഇല്ല.', 'No reviews yet.')}</div>}</Fold>
     <Fold icon="📣" title={t('എല്ലാ സെല്ലർക്കും മെസേജ്', 'Message all sellers')} sub={t('ഫോൺ നോട്ടിഫിക്കേഷൻ', 'Phone notification')}><form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><input type="hidden" name="kind" value="message" /><textarea className="f" name="text" required maxLength={200} rows={2} /><button className="go">{t('അയക്കൂ', 'Send')}</button></form></Fold>
-    <Fold icon="🗂️" title={t('കാറ്റഗറി', 'Categories')} sub={t('പുതിയത് ചേർക്കാം', 'Add a new one')}>{extra.map((c) => <Li key={c[0]} title={c[1]} sub={c[2]} />)}<form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}><input type="hidden" name="kind" value="category" /><input className="f" name="ml" required maxLength={30} placeholder={t('പേര് (മലയാളം)', 'Name (Malayalam)')} /><input className="f" name="en" maxLength={30} placeholder={t('ഇംഗ്ലീഷ് പേര്', 'English name')} /><button className="go">{t('ചേർക്കൂ', 'Add')}</button></form></Fold>
+    <Fold icon="🗂️" title={t('കാറ്റഗറി', 'Categories')} sub={t('പുതിയത് ചേർക്കാം', 'Add a new one')}>{extra.map((c) => <Li key={c[0]} title={c[1]} sub={c[2]} />)}<form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}><input type="hidden" name="kind" value="category" /><input className="f" name="ml" required maxLength={30} placeholder={t('പേര് (മലയാളം)', 'Name (Malayalam)')} /><input className="f" name="en" maxLength={30} placeholder={t('ഇംഗ്ലീഷ് പേര്', 'English name')} /><label className="row" style={{ justifyContent: 'flex-start' }}><input type="checkbox" name="food" /> {t('ഇത് ഭക്ഷണ വിഭാഗമാണ്', 'This is a food category')}</label><button className="go">{t('ചേർക്കൂ', 'Add')}</button></form></Fold>
     <Fold icon="📊" title={t('റിപ്പോർട്ട്', 'Reports')} sub={t('ഈ മാസം കൂടുതൽ വിറ്റത്', 'Best sellers and this month')}>{top.map((x, i) => <Li key={i} title={x.name} sub={`${x.district} · ${x.n}`}><b>{rs(x.v)}</b></Li>)}<div className="dacts"><a className="ol" href="/admin/report?type=orders" download>⬇ {t('ഓർഡർ (Excel)', 'Orders (Excel)')}</a><a className="ol" href="/admin/report?type=sellers" download>⬇ {t('സെല്ലർ (Excel)', 'Sellers (Excel)')}</a></div></Fold>
     <Notify role="admin" L={notifyText(t)} /></>);
 }

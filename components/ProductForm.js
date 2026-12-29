@@ -2,7 +2,7 @@
 import { useState, useTransition } from 'react';
 import { report } from '../lib/report';
 import { UNITS, PACKS, BEST, VEG, ALLERGENS, STORE, PRES, DAYS, NUTRI } from '../lib/options';
-import { FOOD } from '../lib/util';
+import { isFoodCat } from '../lib/util';
 import { FOOD_SLOTS, OTHER_SLOTS, requiredSlots } from '../lib/photoSlots';
 const shrink = (file) => new Promise((res, rej) => {
   const img = new Image(), url = URL.createObjectURL(file);
@@ -50,7 +50,9 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
   const [pres, setPres] = useState('');
   const [mto, setMto] = useState(false);
   const [days, setDays] = useState('');
-  const food = FOOD.includes(category), li = L.lang === 'en' ? 2 : 1;
+  const [edible, setEdible] = useState('');
+  const other = category === 'other', ready = category && (!other || edible);
+  const food = other ? edible === 'yes' : isFoodCat(category), li = L.lang === 'en' ? 2 : 1;
   const flip = (set) => (k) => set((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]));
   // sent by hand so that a failure shows here, with everything typed still in place
   const send = (e) => {
@@ -78,9 +80,14 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
   return (<form onSubmit={send} className="sec">
     <h2>{L.title}</h2>
     {seller && <input type="hidden" name="seller" value={seller} />}
-    <label className="l">{L.cat}<select className="f" name="category" required value={category} onChange={(e) => setCategory(e.target.value)}><option value="" disabled>— {L.pickCat} —</option>{cats.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+    <label className="l">{L.cat}<select className="f" name="category" required value={category} onChange={(e) => setCategory(e.target.value)}><option value="" disabled>— {L.pickCat} —</option>{cats.map(([k, n]) => <option key={k} value={k}>{n}</option>)}<option value="other">{L.otherCat}</option></select></label>
     {!category && <div className="note ok">{L.catFirst}</div>}
-    {category && <>
+    {other && <>
+      {F('what', L.whatQ, { required: true, maxLength: 40 })}
+      {head(L.edibleQ)}<Chips list={[['yes', 'അതെ', 'Yes'], ['no', 'അല്ല', 'No']]} i={li} values={[edible]} onTap={setEdible} /><input type="hidden" name="edible" value={edible} />
+      <div className="note ok">{L.otherNote}</div>
+    </>}
+    {ready && <>
     {F('name', L.name, { required: true })}
     {head(`${L.photo} · ${food ? L.forFood : L.forOther}`)}
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>{(food ? FOOD_SLOTS : OTHER_SLOTS).map((o, i) => {
