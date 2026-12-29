@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useState, useTransition } from 'react';
+import { report } from '../lib/report';
 const shrink = (file) => new Promise((res, rej) => {
   const img = new Image(), url = URL.createObjectURL(file);
   img.onload = () => { const k = Math.min(1, 900 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.72)); };
@@ -22,13 +23,28 @@ function Size({ n, L, pct }) {
 export default function ProductForm({ action, cats, pct, L, seller }) {
   const [photos, setPhotos] = useState([]);
   const [desc, setDesc] = useState('');
+  const [busy, start] = useTransition();
+  const [fail, setFail] = useState('');
+  // sent by hand so that a failure shows here, with everything typed still in place
+  const send = (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    setFail('');
+    start(async () => {
+      try { await action(fd); } catch (err) {
+        if (String(err?.digest).startsWith('NEXT_REDIRECT')) throw err;
+        report('add product', err, `photos ${photos.length}, ${Math.round(photos.join('').length / 1024)} KB`);
+        setFail(String(err?.message || err).slice(0, 200));
+      }
+    });
+  };
   const pick = async (e) => { const out = []; for (const f of [...e.target.files].slice(0, 3)) { try { out.push(await shrink(f)); } catch {} } setPhotos(out); };
   const speak = () => {
     const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) { alert(L.novoice); return; }
     const r = new R(); r.lang = 'ml-IN'; r.onresult = (e) => setDesc((d) => (d + ' ' + e.results[0][0].transcript).trim()); r.start();
   };
   const F = (name, label, extra = {}) => <label className="l">{label}<input className="f" name={name} {...extra} /></label>;
-  return (<form action={action} className="sec">
+  return (<form onSubmit={send} className="sec">
     <h2>{L.title}</h2>
     {seller && <input type="hidden" name="seller" value={seller} />}
     <label className="l">{L.photo}<input className="f" type="file" accept="image/*" multiple onChange={pick} /></label>
@@ -45,6 +61,7 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
     <label className="l">{L.desc}<textarea className="f" name="description" rows={4} value={desc} onChange={(e) => setDesc(e.target.value)} /></label>
     <button type="button" className="btn" onClick={speak}>🎤 {L.voice}</button>
     {F('video', L.video, { placeholder: 'https://youtube.com/shorts/...' })}
-    <button className="btn y">{L.save}</button>
+    {fail && <div className="note err">{L.failed}<br /><small>{fail}</small></div>}
+    <button className="btn y" disabled={busy}>{busy ? L.saving : L.save}</button>
   </form>);
 }
