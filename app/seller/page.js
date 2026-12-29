@@ -2,7 +2,7 @@ import { getT } from '../../lib/i18n';
 import { q, hasDb } from '../../lib/db';
 import { session } from '../../lib/auth';
 import { commission } from '../../lib/data';
-import { DISTRICTS, FOOD, SELLS, sellPrice } from '../../lib/util';
+import { DISTRICTS, FOOD, SELLS, sellPrice, json } from '../../lib/util';
 import { allCats } from '../../lib/cats';
 import { sellerId } from '../../lib/seller';
 import { customer } from '../../lib/customer';
@@ -33,13 +33,26 @@ export default async function Seller({ searchParams }) {
         <input className="f" name="phone" required placeholder={t('ഫോൺ നമ്പർ', 'Phone')} inputMode="numeric" /><input className="f" name="pass" type="password" required placeholder={t('പാസ്‌വേഡ്', 'Password')} autoComplete="current-password" /><button className="btn g">{t('ലോഗിൻ', 'Log in')}</button></form></details>}</>);
   }
   const oldLogin = (await session('seller')) !== null;
+  if (s.status === 'rejected') {
+    // show the reason and their own earlier answers, ready to correct and send again
+    const me = await customer();
+    const [k] = me && s.customer_id === me.id ? await q('select * from seller_kyc where seller_id=$1', [s.id]) : [];
+    const have = k ? (await q('select kind from seller_docs where seller_id=$1', [s.id])).map((d) => d.kind) : [];
+    const before = k && { name: s.name, phone: s.phone, whatsapp: k.whatsapp, shop: s.shop, cats: json(k.cats, []), other: k.other_cat, story: s.story, house: k.house, place: s.place, district: s.district,
+      pincode: k.pincode, pan: k.pan, gstType: k.gst_type, gst: s.gst, fssai: s.fssai, accName: k.acc_name, accNo: k.acc_no, accNo2: k.acc_no, ifsc: k.ifsc, upi: k.upi };
+    return (<><Header lang={lang} title={s.shop} /><Msg m={m} t={t} />
+      <div className="note err"><b>{t('താങ്കളുടെ അപേക്ഷ അംഗീകരിച്ചില്ല.', 'Your application was not approved.')}</b><br />{t('കാരണം', 'Reason')}: {s.reason}{k && <><br />{t('താഴെ തിരുത്തി വീണ്ടും അയക്കൂ.', 'Correct it below and send it again.')}</>}</div>
+      <Notify role="seller" L={notifyText(t)} />
+      {k && <SellerForm action={register} lang={lang} name={s.name} email={me.email} sells={SELLS} food={FOOD} districts={DISTRICTS} old={before} have={have} sid={s.id} />}</>);
+  }
   const pct = await commission();
   const products = await q('select id, name, amount, stock, status, made_to_order from products where seller_id=$1 order by created desc', [s.id]);
   const orders = await q('select o.*, p.name from orders o join products p on p.id=o.product_id where o.seller_id=$1 order by o.created desc limit 50', [s.id]);
   const due = orders.filter((o) => o.status === 'delivered' && !o.paid).reduce((a, o) => a + o.commission, 0);
   const ST = { pending: t('അംഗീകാരം കാത്ത്', 'Waiting'), live: t('സൈറ്റിൽ ഉണ്ട്', 'Live'), blocked: t('തടഞ്ഞു', 'Blocked') };
   return (<><Header lang={lang} title={s.shop} /><Msg m={m} t={t} />
-    {s.status !== 'live' && <div className="note">{t('താങ്കളുടെ രജിസ്ട്രേഷൻ അംഗീകാരത്തിനായി കാത്തിരിക്കുന്നു.', 'Your registration is waiting for approval.')}</div>}
+    {s.status === 'blocked' && <div className="note err">{t('താങ്കളുടെ കട തടഞ്ഞിരിക്കുന്നു. RTOK-നെ ബന്ധപ്പെടൂ: metromium@gmail.com', 'Your shop is blocked. Contact RTOK: metromium@gmail.com')}</div>}
+    {s.status === 'pending' && <div className="note">{t('താങ്കളുടെ രജിസ്ട്രേഷൻ അംഗീകാരത്തിനായി കാത്തിരിക്കുന്നു.', 'Your registration is waiting for approval.')}</div>}
     <Notify role="seller" L={notifyText(t)} />
     <div className="sec"><div className="row"><span>{t('സൈറ്റിന് അടയ്ക്കാനുള്ള കമ്മീഷൻ', 'Commission to pay the site')}</span><span className="price">₹{due}</span></div>{s.status === 'live' && <a className="btn" href={`/shop/${s.id}`}>{t('എന്റെ കട (ഷെയർ ചെയ്യാം)', 'My shop (share it)')}</a>}</div>
     <div className="sec"><h2>{t('ഓർഡറുകൾ', 'Orders')}</h2>{!orders.length && <div className="mut">{t('ഇതുവരെ ഓർഡർ ഇല്ല.', 'No orders yet.')}</div>}

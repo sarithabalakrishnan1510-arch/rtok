@@ -25,9 +25,9 @@ const E = {
   fail: ['അയക്കാൻ പറ്റിയില്ല. വീണ്ടും ശ്രമിക്കൂ.', 'Could not send. Please try again.'],
   image: ['ഈ ഫോട്ടോ എടുക്കാൻ പറ്റിയില്ല.', 'Could not read this photo.'],
 };
-export default function SellerForm({ action, lang, name, email, sells, food, districts }) {
+export default function SellerForm({ action, lang, name, email, sells, food, districts, old = {}, have = [], sid }) {
   const t = (ml, en) => (lang === 'en' ? en : ml);
-  const [docs, setDocs] = useState({}), [cats, setCats] = useState([]), [gstType, setGst] = useState('gstin'), [err, setErr] = useState('');
+  const [docs, setDocs] = useState({}), [cats, setCats] = useState(old.cats || []), [gstType, setGst] = useState(old.gstType || 'gstin'), [err, setErr] = useState('');
   const [busy, start] = useTransition();
   const isFood = cats.some((c) => food.includes(c));
   const submit = (e) => {
@@ -40,9 +40,9 @@ export default function SellerForm({ action, lang, name, email, sells, food, dis
       catch (x) { if (String(x?.digest || '').startsWith('NEXT_REDIRECT')) throw x; setErr('fail'); }
     });
   };
-  const F = (n, label, ph, props = {}) => <label className="l">{label}<input className="f" name={n} placeholder={ph} required={label.endsWith('*')} {...props} /></label>;
+  const F = (n, label, ph, props = {}) => <label className="l">{label}<input className="f" name={n} placeholder={ph} defaultValue={old[n] || ''} required={label.endsWith('*')} {...props} /></label>;
   const Up = (k, label, hint) => <label className="l">{label}
-    <span className={docs[k] ? 'upbox done' : 'upbox'}>{docs[k] ? <><img src={docs[k]} alt="" />{t('✓ ചേർത്തു · മാറ്റാൻ അമർത്തൂ', '✓ Added · tap to change')}</> : <>📷 {t('ഫോട്ടോ ചേർക്കുക', 'Add photo')}<small>{hint}</small></>}
+    <span className={docs[k] || have.includes(k) ? 'upbox done' : 'upbox'}>{docs[k] || have.includes(k) ? <><img src={docs[k] || `/doc/${sid}/${k}`} alt="" />{t('✓ ചേർത്തു · മാറ്റാൻ അമർത്തൂ', '✓ Added · tap to change')}</> : <>📷 {t('ഫോട്ടോ ചേർക്കുക', 'Add photo')}<small>{hint}</small></>}
       <input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { const u = await shrink(f); setDocs((d) => ({ ...d, [k]: u })); setErr(''); } catch { setErr('image'); } }} /></span></label>;
   const Sec = (n, title, children) => <div className="sec"><h2 className="step"><i>{n}</i>{title}</h2>{children}</div>;
   return (<form onSubmit={submit} noValidate>
@@ -62,7 +62,7 @@ export default function SellerForm({ action, lang, name, email, sells, food, dis
     {Sec(3, t('പാർസൽ എടുക്കുന്ന വിലാസം', 'Parcel pickup address'), <>
       {F('house', t('വീട് / കെട്ടിടം, റോഡ് *', 'House / building, road *'), t('വിലാസം', 'Address'))}
       {F('place', t('സ്ഥലം *', 'Place *'), t('ടൗൺ / ഗ്രാമം', 'Town / village'))}
-      <div className="two"><label className="l">{t('ജില്ല *', 'District *')}<select className="f" name="district" defaultValue=""><option value="" disabled>{t('തിരഞ്ഞെടുക്കുക', 'Choose')}</option>{districts.map((d) => <option key={d}>{d}</option>)}</select></label>
+      <div className="two"><label className="l">{t('ജില്ല *', 'District *')}<select className="f" name="district" defaultValue={old.district || ''}><option value="" disabled>{t('തിരഞ്ഞെടുക്കുക', 'Choose')}</option>{districts.map((d) => <option key={d}>{d}</option>)}</select></label>
         {F('pincode', t('പിൻകോഡ് *', 'PIN code *'), t('6 അക്കം', '6 digits'), { inputMode: 'numeric', maxLength: 6 })}</div></>)}
     {Sec(4, t('ടാക്സും ലൈസൻസും', 'Tax and licences'), <>
       {F('pan', t('PAN നമ്പർ *', 'PAN number *'), t('10 അക്ഷരം', '10 characters'), { maxLength: 10, autoCapitalize: 'characters' })}

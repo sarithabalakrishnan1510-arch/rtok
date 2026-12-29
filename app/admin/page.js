@@ -16,6 +16,22 @@ const Kyc = ({ k, t, docs, DOC }) => (<details className="kyc"><summary>{t('മ�
   {k.email}{k.whatsapp && <> · WhatsApp: {k.whatsapp}</>}<br />{t('വിൽക്കുന്നത്', 'Sells')}: {json(k.cats, []).map((c) => SELLS.find((x) => x[0] === c)?.[1]).join(', ')}{k.other_cat && ` (${k.other_cat})`}<br />
   {k.house}, {k.pincode}<br />PAN: {k.pan} · {k.gst_type === 'enrol' ? 'Enrolment ID' : 'GSTIN'}<br />{t('അക്കൗണ്ട്', 'Account')}: {k.acc_name} · {k.acc_no} · {k.ifsc}{k.upi && <><br />UPI: {k.upi}</>}<br />
   {docs.map((d) => <a key={d.kind} href={`/doc/${k.seller_id}/${d.kind}`} target="_blank" rel="noreferrer" style={{ marginRight: 12 }}>📎 {DOC[d.kind]}</a>)}</div></details>);
+// each item has to be ticked before a seller can be approved
+const Check = ({ s, k, has, t }) => {
+  const doc = (kind) => has.includes(kind) && <a href={`/doc/${s.id}/${kind}`} target="_blank" rel="noreferrer"> 📎</a>;
+  const rows = [k && ['pan', <>PAN: {k.pan} – {t('പേര് ഒത്തുപോകുന്നു', 'name matches')}{doc('pan')}</>],
+    k && ['acc', <>{t('ബാങ്ക്', 'Bank')}: {k.acc_no} · {k.ifsc}{doc('cheque')}</>],
+    k && ['gst', <>{k.gst_type === 'enrol' ? 'Enrolment ID' : 'GSTIN'}: {s.gst} – <a href="https://services.gst.gov.in/services/searchtp" target="_blank" rel="noreferrer">{t('GST സൈറ്റിൽ നോക്കി', 'checked on GST site')}</a></>],
+    k && s.fssai && ['fssai', <>FSSAI: {s.fssai} – <a href="https://foscos.fssai.gov.in/" target="_blank" rel="noreferrer">{t('FoSCoS-ൽ നോക്കി', 'checked on FoSCoS')}</a>{doc('fssai')}</>],
+    ['phone', <>{t('വിളിച്ച് ഉറപ്പാക്കി', 'Called and confirmed')}: <a href={`tel:+91${s.phone}`}>📞 {s.phone}</a></>]].filter(Boolean);
+  return (<div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '8px 0' }}>
+    <form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><input type="hidden" name="kind" value="seller" /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="to" value="live" />
+      {rows.map(([key, label]) => <label key={key} className="chk"><input type="checkbox" name={'ck_' + key} required /><span>{label}</span></label>)}
+      <button className="btn g">{t('അംഗീകരിക്കുക', 'Approve')}</button></form>
+    <form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><input type="hidden" name="kind" value="seller" /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="to" value="rejected" />
+      <textarea className="f" name="reason" rows={2} required maxLength={300} placeholder={t('തള്ളാനുള്ള കാരണം (സെല്ലർ ഇത് കാണും)', 'Reason for rejecting (the seller sees this)')} />
+      <button className="btn">{t('കാരണം സഹിതം തള്ളുക', 'Reject with this reason')}</button></form></div>);
+};
 export default async function Admin({ searchParams }) {
   const { m } = await searchParams;
   const { lang, t } = await getT();
@@ -47,7 +63,10 @@ export default async function Admin({ searchParams }) {
       {kycs[s.id]?.other_cat && !extra.some((c) => c[1] === kycs[s.id].other_cat) && <form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '6px 0' }}><input type="hidden" name="kind" value="category" /><input type="hidden" name="id" value={s.id} />
         <b style={{ fontSize: 13 }}>{t('പുതിയ കാറ്റഗറി അപേക്ഷ', 'New category request')}</b><input className="f" name="ml" defaultValue={kycs[s.id].other_cat} maxLength={30} aria-label="Category name" /><input className="f" name="en" placeholder={t('ഇംഗ്ലീഷ് പേര് (വേണമെങ്കിൽ)', 'English name (optional)')} maxLength={30} />
         <button className="btn">{t('കാറ്റഗറി ചേർക്കുക', 'Add category')}</button></form>}
-      <div className="row" style={{ justifyContent: 'flex-start' }}><Act kind="seller" id={s.id} to="live" label={t('അംഗീകരിക്കുക', 'Approve')} /><Act kind="seller" id={s.id} to="blocked" label={t('തടയുക', 'Block')} /></div></div>))}</div>
+      {s.status === 'pending' && <Check s={s} k={kycs[s.id]} has={docs.filter((d) => d.seller_id === s.id).map((d) => d.kind)} t={t} />}
+      {s.status === 'rejected' && <div className="mut">{t('തള്ളിയ കാരണം', 'Rejected because')}: {s.reason}</div>}
+      <div className="row" style={{ justifyContent: 'flex-start' }}>{s.status === 'blocked' && <Act kind="seller" id={s.id} to="live" label={t('തടസ്സം നീക്കുക', 'Unblock')} />}{s.status === 'live' && <Act kind="seller" id={s.id} to="blocked" label={t('തടയുക', 'Block')} />}
+        {['live', 'rejected'].includes(s.status) && <a className="btn" style={{ minHeight: 44 }} target="_blank" rel="noreferrer" href={`https://wa.me/91${kycs[s.id]?.whatsapp || s.phone}?text=${encodeURIComponent(s.status === 'live' ? `RTOK: Your shop "${s.shop}" is approved. You can add products now: https://rtok.vercel.app/seller` : `RTOK: Your application needs a correction: ${s.reason}. Please correct and send again: https://rtok.vercel.app/seller`)}`}>{t('WhatsApp-ൽ അറിയിക്കുക', 'Tell on WhatsApp')}</a>}</div></div>))}</div>
     <div className="sec"><h2>{t('ഉൽപ്പന്നങ്ങൾ', 'Products')}</h2>{products.map((p) => (<div key={p.id} style={{ borderTop: '1px solid var(--ln)', paddingTop: 8 }}><b>{p.name}</b> <span className="off">{p.status}</span><div className="mut">{p.shop} · ₹{p.amount}{p.video && <> · <a href={`https://youtube.com/shorts/${p.video}`} target="_blank" rel="noreferrer">▶ {t('വീഡിയോ കാണൂ', 'watch video')}</a></>}</div><img src={`/img/${p.id}/0`} alt="" style={{ width: 90, height: 90, objectFit: 'cover', borderRadius: 8 }} />
       <div className="row" style={{ justifyContent: 'flex-start' }}><Act kind="product" id={p.id} to="live" label={t('അംഗീകരിക്കുക', 'Approve')} /><Act kind="product" id={p.id} to="blocked" label={t('തടയുക', 'Block')} /></div></div>))}</div>
     <div className="sec"><h2>{t('ഓർഡറുകൾ', 'Orders')}</h2>{orders.map((o) => (<div key={o.id} style={{ borderTop: '1px solid var(--ln)', paddingTop: 8 }}><b>{o.code}</b> <span className="off">{o.status}{o.paid ? ' · commission received' : ''}</span>

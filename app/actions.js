@@ -21,7 +21,10 @@ export async function register(f) {
   if (!hasDb) return { err: 'nodb' };
   const me = await customer();
   if (!me) redirect('/seller');
-  if ((await q('select 1 from sellers where customer_id=$1', [me.id])).length) redirect('/seller');
+  // only a rejected application may be sent again; it keeps its documents unless new photos are chosen
+  const [prev] = await q('select id, status from sellers where customer_id=$1', [me.id]);
+  if (prev && prev.status !== 'rejected') redirect('/seller');
+  const have = prev ? (await q('select kind from seller_docs where seller_id=$1', [prev.id])).map((d) => d.kind) : [];
   const v = (k, max = 80) => clean(f.get(k), max);
   const code = (k) => v(k, 40).replace(/[\s-]/g, '').toUpperCase();
   const name = v('name') || clean(me.name || me.email, 80), shop = v('shop'), ph = phone(f.get('phone')), wa = f.get('whatsapp') ? phone(f.get('whatsapp')) : '';
@@ -47,14 +50,20 @@ export async function register(f) {
     const m = String(f.get('doc_' + k) || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
     if (m && m[1].length < 900000) docs[k] = m[1];
   }
-  if (!docs.pan || !docs.cheque || !docs.address || !docs.sign) return { err: 'docs' };
+  if (['pan', 'cheque', 'address', 'sign'].some((k) => !docs[k] && !have.includes(k))) return { err: 'docs' };
   if (f.get('agree1') !== 'on' || f.get('agree2') !== 'on') return { err: 'agree' };
   // one statement: the seller, the private details and the photos are saved together or not at all
-  const args = [name, shop, ph, district, place, fssai, gst, v('story', 600), me.id, wa, JSON.stringify(cats), other, house, pincode, pan, gstType, accName, accNo, ifsc, upi];
+  const args = [name, shop, ph, district, place, fssai, gst, v('story', 600), prev ? prev.id : me.id,
+    wa || '', JSON.stringify(cats), other, house, pincode, pan, gstType, accName, accNo, ifsc, upi];
   const rows = Object.entries(docs).map(([k, d]) => { args.push(k, d); return `($${args.length - 1}::text,$${args.length}::text)`; });
-  const r = await q(`with s as (insert into sellers(name,shop,phone,pass,district,place,fssai,gst,story,customer_id) values($1,$2,$3,'',$4,$5,$6,$7,$8,$9) on conflict do nothing returning id),
-    k as (insert into seller_kyc(seller_id,whatsapp,cats,other_cat,house,pincode,pan,gst_type,acc_name,acc_no,ifsc,upi) select id,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20 from s),
-    d as (insert into seller_docs(seller_id,kind,data) select s.id, x.kind, x.data from s, (values ${rows.join(',')}) as x(kind,data))
+  if (prev && (await q('select 1 from sellers where phone=$1 and id<>$2', [ph, prev.id])).length) return { err: 'exists' };
+  const head = prev
+    ? `update sellers set name=$1,shop=$2,phone=$3,district=$4,place=$5,fssai=$6,gst=$7,story=$8,status='pending',reason='',created=now() where id=$9 and status='rejected' returning id`
+    : `insert into sellers(name,shop,phone,pass,district,place,fssai,gst,story,customer_id) values($1,$2,$3,'',$4,$5,$6,$7,$8,$9) on conflict do nothing returning id`;
+  const r = await q(`with s as (${head}),
+    k as (insert into seller_kyc(seller_id,whatsapp,cats,other_cat,house,pincode,pan,gst_type,acc_name,acc_no,ifsc,upi) select id,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20 from s
+      on conflict(seller_id) do update set whatsapp=$10,cats=$11,other_cat=$12,house=$13,pincode=$14,pan=$15,gst_type=$16,acc_name=$17,acc_no=$18,ifsc=$19,upi=$20)${rows.length ? `,
+    d as (insert into seller_docs(seller_id,kind,data) select s.id, x.kind, x.data from s, (values ${rows.join(',')}) as x(kind,data) on conflict(seller_id,kind) do update set data=excluded.data)` : ''}
     select id from s`, args);
   if (!r.length) return { err: 'exists' };
   await notify('admin', 1, { title: 'പുതിയ സെല്ലർ അപേക്ഷ', body: `${shop} · ${place}, ${district}`, url: '/admin', tag: 'seller' + r[0].id });
@@ -217,10 +226,32 @@ export async function adminLogin(f) {
   if (!(a ? checkPass(pass, a.value) : adminPassOk(pass))) { await new Promise((r) => setTimeout(r, 1500)); back('/admin', 'login'); }
   await setSession('admin', 1); redirect('/admin');
 }
+// approve, reject (with a reason) or block a seller, and tell them on their phone
+async function decideSeller(id, to, f) {
+  const [s] = await q('select s.*, (select count(*)::int from seller_kyc k where k.seller_id=s.id) kyc from sellers s where s.id=$1', [id]);
+  if (!s) return;
+  let reason = '';
+  if (to === 'live') {
+    if (s.status === 'pending') {
+      const need = s.kyc ? ['pan', 'acc', 'gst', 'phone', ...(s.fssai ? ['fssai'] : [])] : ['phone'];
+      if (need.some((k) => f.get('ck_' + k) !== 'on')) back('/admin', 'checks');
+    } else if (s.status !== 'blocked') return;
+  } else if (to === 'rejected') {
+    reason = clean(f.get('reason'), 300);
+    if (s.status !== 'pending') return;
+    if (!reason) back('/admin', 'reason');
+  } else if (to !== 'blocked') return;
+  await q('update sellers set status=$1, reason=$2 where id=$3', [to, reason, id]);
+  const [title, body] = to === 'live' ? ['Your RTOK shop is approved ✓', `${s.shop}: you can add products now.`]
+    : to === 'rejected' ? ['RTOK application needs a correction', reason] : ['Your RTOK shop is blocked', s.shop];
+  const msg = { title, body, url: '/seller', tag: 'sellerstatus' + id };
+  await notify('seller', id, msg);
+  if (s.customer_id) await notify('cust', s.customer_id, msg);
+}
 export async function adminSet(f) {
   await need('admin', '/admin');
   const kind = f.get('kind'), id = int(f.get('id'), 1, 2e9), to = clean(f.get('to'), 20);
-  if (kind === 'seller' && ['live', 'blocked'].includes(to)) await q('update sellers set status=$1 where id=$2', [to, id]);
+  if (kind === 'seller') await decideSeller(id, to, f);
   if (kind === 'product' && ['live', 'blocked'].includes(to)) await q('update products set status=$1 where id=$2', [to, id]);
   if (kind === 'order' && ['delivered', 'cancelled'].includes(to)) {
     const [o] = await q(`update orders set status=$1 where id=$2 and status in ('new','shipped') returning product_id, qty`, [to, id]);

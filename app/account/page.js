@@ -19,7 +19,7 @@ export default async function Account({ searchParams }) {
     ['/account/wishlist', 'heart', t('ഇഷ്ടപ്പെട്ടവ', 'Favourites'), t('ഹാർട്ട് അടിച്ച സാധനങ്ങൾ', 'Items you liked')],
     ['/account/reviews', 'star', t('എൻ്റെ റിവ്യൂകൾ', 'My reviews'), t('വാങ്ങിയവയ്ക്ക് റേറ്റിങ്', 'Rate what you bought')]];
   const [shop] = me ? await q('select status from sellers where customer_id=$1', [me.id]) : [];
-  if (shop) rows.unshift(['/seller', 'sell', t('എൻ്റെ കട', 'My shop'), shop.status === 'live' ? t('ഓർഡർ, ഉൽപ്പന്നങ്ങൾ', 'Orders, products') : shop.status === 'blocked' ? t('തടഞ്ഞു', 'Blocked') : t('അംഗീകാരം കാത്ത്', 'Waiting for approval')]);
+  if (shop) rows.unshift(['/seller', 'sell', t('എൻ്റെ കട', 'My shop'), shop.status === 'live' ? t('ഓർഡർ, ഉൽപ്പന്നങ്ങൾ', 'Orders, products') : shop.status === 'blocked' ? t('തടഞ്ഞു', 'Blocked') : shop.status === 'rejected' ? t('തിരുത്തി വീണ്ടും അയക്കൂ', 'Needs correction') : t('അംഗീകാരം കാത്ത്', 'Waiting for approval')]);
   return (<><AccHead title={t('എൻ്റെ അക്കൗണ്ട്', 'My account')} /><Msg m={(await searchParams).m} t={t} />
     {me ? <div className="me"><PhotoPick save={savePhoto} src={me.photo_v ? `/account/photo?v=${me.id}.${me.photo_v}` : ''} L={{ initial: (me.name || me.email).charAt(0).toUpperCase(), change: t('ഫോട്ടോ മാറ്റൂ', 'Change photo'), bad: t('ഈ ഫോട്ടോ എടുക്കാൻ പറ്റിയില്ല.', 'Could not read this photo.') }} />
         <div style={{ minWidth: 0 }}><b>{me.name}</b><div className="mut" style={{ wordBreak: 'break-all' }}>{me.email}</div>
