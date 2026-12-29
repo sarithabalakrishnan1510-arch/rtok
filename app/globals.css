@@ -123,3 +123,19 @@ h2.step{display:flex;align-items:center;gap:8px;color:var(--g)}h2.step i{width:2
 .sec h2{color:var(--g)}
 .btn{border:1.5px solid var(--g)}.btn.y{background:var(--y);border-color:var(--y);color:var(--g)}.btn.g{background:var(--g);border-color:var(--g);color:#fff}
 .nav{background:#fff}
+
+.vh{display:block;padding:10px 12px 0;color:var(--g);font-size:16px}
+.vids .vid{flex:0 0 108px;height:192px;position:relative;border:1px solid var(--gold);box-shadow:0 1px 5px rgba(226,168,0,.25);text-align:left;overflow:hidden;background-color:var(--g2)}
+.vid::after{content:'';position:absolute;inset:45% 0 0;background:linear-gradient(transparent,rgba(0,20,8,.9))}
+.vid span,.vid b{position:relative;z-index:1;font-size:12px;max-width:100%}.vid b{font-size:14px}
+.vid i{position:absolute;top:50%;left:50%;translate:-50% -50%;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.45);display:grid;place-items:center;font-style:normal;font-size:14px}
+.vid em{position:absolute;top:6px;left:6px;background:rgba(255,255,255,.9);color:var(--g);border-radius:8px;font-size:10px;font-style:normal;padding:1px 6px}
+.reels{position:fixed;inset:0;background:#000;z-index:30;max-width:480px;margin:0 auto}
+.rbox{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none}
+.rbox section{height:100%;scroll-snap-align:start;scroll-snap-stop:always;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:56px 0 12px;color:#fff}
+.rframe{flex:1;min-height:0;aspect-ratio:9/16;max-width:100%;position:relative;background:var(--g2) center/cover;border-radius:12px;overflow:hidden}
+.rframe iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.rframe i{position:absolute;top:50%;left:50%;translate:-50% -50%;width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.45);display:grid;place-items:center;font-style:normal;font-size:24px}
+.rbar{display:flex;gap:10px;align-items:center;width:100%;padding:0 12px}.rbar>div{flex:1;min-width:0;display:flex;flex-direction:column}.rbar>div b{font-size:18px;color:var(--y)}.rbar .btn{width:auto;flex:none;padding:0 24px}
+.rbox small{opacity:.7;font-size:11px}
+.rx{position:absolute;top:10px;right:12px;z-index:2;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:18px}
