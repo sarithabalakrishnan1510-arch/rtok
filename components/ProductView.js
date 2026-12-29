@@ -36,7 +36,7 @@ export default function ProductView({ p, bg, art, children, L }) {
     </div>}
     <div className="stack">
       <div className="sec"><h1 style={{ margin: 0, fontSize: 19, lineHeight: 1.4 }}>{p.name}</h1>
-        <div><span className="price" style={{ fontSize: 32 }}>₹{v.price}</span> {off > 0 && <><s className="mut">₹{v.mrp}</s> <span className="off" style={{ fontSize: 14 }}>{off}% {L.off}</span></>}</div>
+        <div><span className="price" style={{ fontSize: 32 }}>₹{v.price}</span> {off > 0 ? <><s className="mut">₹{v.mrp}</s> <span className="off" style={{ fontSize: 14 }}>{off}% {L.off}</span></> : v.mrp > 0 && <span className="mut">MRP ₹{v.mrp}</span>}</div>
         {p.reviews > 0 && <div><span className="star">{p.rating} ★</span> <span className="mut">{p.reviews} {L.reviews}</span></div>}
       </div>
       {p.sizes[0].unit && <div className="sec"><h2>{L.size}</h2><div className="row" style={{ justifyContent: 'flex-start' }}>{p.sizes.map((s, i) => <button key={i} type="button" className={'chip' + (w === i ? ' on' : '')} onClick={() => { setW(i); setAdded(false); }}>{s.unit}</button>)}</div></div>}

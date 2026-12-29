@@ -35,7 +35,7 @@ export async function editProduct(f) {
   const sid = await me(), id = num(f);
   const name = clean(f.get('name'), 80), description = clean(f.get('description'), 1500);
   const amount = int(f.get('amount'), 1, 100000), ship = int(f.get('ship'), 0, 5000), mrp = int(f.get('mrp') || 0, 0, 200000), stock = int(f.get('stock') || 0, 0, 10000);
-  if (!name || amount === null || ship === null || mrp === null || stock === null) redirect('/seller?tab=products&m=bad');
+  if (!name || amount === null || ship === null || !mrp || stock === null) redirect('/seller?tab=products&m=bad');
   // a changed name or description is checked by the admin again; price and stock take effect at once
   await q(`update products set status=case when status='live' and (name<>$1 or description<>$2) then 'pending' else status end,
     name=$1, description=$2, amount=$3, ship=$4, mrp=$5, stock=$6 where id=$7 and seller_id=$8`, [name, description, amount, ship, mrp, stock, id, sid]);

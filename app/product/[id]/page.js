@@ -5,6 +5,7 @@ import { getProduct, listProducts } from '../../../lib/data';
 import { q, hasDb } from '../../../lib/db';
 import { cat } from '../../../lib/util';
 import { Header, Art } from '../../../components/ui';
+import { PACKS, BEST, VEG, ALLERGENS, STORE, NUTRI } from '../../../lib/options';
 import ProductView from '../../../components/ProductView';
 export const dynamic = 'force-dynamic';
 export default async function Product({ params }) {
@@ -15,7 +16,14 @@ export default async function Product({ params }) {
   let similar = (await listProducts({ cat: p.category })).filter((x) => x.id !== p.id);
   if (p.sample) similar = similar.concat((await listProducts()).filter((x) => x.id !== p.id && x.category !== p.category));
   similar = similar.slice(0, 6);
-  const specs = [[t('ചേരുവ', 'Ingredients'), p.specs.ingredients], [t('പാക്ക്', 'Pack'), p.specs.pack], [t('കാലാവധി', 'Best before'), p.specs.best], [t('ഉണ്ടാക്കിയ സ്ഥലം', 'Made in'), [p.place, p.district].filter(Boolean).join(', ')]].filter((x) => x[1]);
+  const li = lang === 'en' ? 2 : 1, info = p.specs, nutri = NUTRI.filter((o) => info.nutri?.[o[0]]);
+  // saved choices are keys; older and sample products hold plain text
+  const word = (list, k) => list.find((o) => o[0] === k)?.[li] || k;
+  const best = BEST.find((o) => o[0] === info.best);
+  const specs = [[t('തരം', 'Type'), word(VEG, info.veg)], [t('ചേരുവ', 'Ingredients'), info.ingredients], [t('അലർജി', 'Contains'), (info.allergens || []).map((k) => word(ALLERGENS, k)).join(', ')], [t('പാക്ക്', 'Pack'), word(PACKS, info.pack)],
+    [t('കാലാവധി', 'Best before'), best ? t(`പാക്ക് ചെയ്ത് ${best[1]} വരെ`, `${best[2]} from packing`) : info.best], [t('സൂക്ഷിക്കേണ്ടത്', 'Storage'), (info.store || []).map((k) => word(STORE, k)).join(', ')],
+    [t('ഉണ്ടാക്കി പാക്ക് ചെയ്തത്', 'Made and packed by'), p.sample ? '' : [p.maker, p.shop, p.house, p.place, p.district, p.pincode].filter(Boolean).join(', ')],
+    [t('ഉണ്ടാക്കിയ സ്ഥലം', 'Made in'), p.sample ? [p.place, p.district].filter(Boolean).join(', ') : ''], [t('പരാതികൾക്ക്', 'Customer care'), p.sample ? '' : 'RTOK +91 22 6971 0846, metromium@gmail.com']].filter((x) => x[1]);
   const L = { off: t('കുറവ്', 'off'), wish: t('ഇഷ്ടപ്പെട്ടവയിൽ ചേർക്കൂ', 'Add to wishlist'), share: t('പങ്കുവെക്കൂ', 'Share'), reviews: t('റിവ്യൂ', 'reviews'), size: t('തൂക്കം തിരഞ്ഞെടുക്കൂ', 'Choose size'),
     f1: t('ഓൺലൈൻ പേയ്മെൻ്റ്', 'Online payment'), f2: t('ട്രാക്കിങ്', 'Tracking'), f3: t('സുരക്ഷിത പാക്കിങ്', 'Safe packing'), f4: t('വീട്ടിൽ ഉണ്ടാക്കിയത്', 'Home made'),
     dh: t('ഡെലിവറി', 'Delivery'), pin: t('പിൻകോഡ് നൽകൂ', 'Enter pincode'), chk: t('നോക്കൂ', 'Check'), pinHint: t('ഡെലിവറി ചാർജ് കാർട്ടിൽ കാണാം', 'Delivery charge is shown in the cart'), pinOk: t('അയക്കുമ്പോൾ ട്രാക്കിങ് നമ്പർ കിട്ടും. ഡെലിവറി ചാർജ് കാർട്ടിൽ കാണാം.', 'You get a tracking number when it ships. Delivery charge is shown in the cart.'), pinBad: t('6 അക്ക പിൻകോഡ് നൽകൂ', 'Enter a 6-digit pincode'),
@@ -27,7 +35,8 @@ export default async function Product({ params }) {
     <ProductView p={data} bg={cat(p.category)[3]} art={<Art category={p.category} size={180} />} L={L}>
       <div className="sec"><h2>{t('ഉൽപ്പന്നത്തെക്കുറിച്ച്', 'About this product')}</h2><p className="mut" style={{ margin: 0, fontSize: 13, lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{p.description}</p>
         {p.made_to_order && <div className="note ok">{t('ഓർഡർ കിട്ടിയശേഷം ഉണ്ടാക്കുന്നത്', 'Made after you order')}</div>}
-        <div>{specs.map(([k, v]) => <div key={k} className="kv"><span className="mut">{k}</span><b>{v}</b></div>)}</div></div>
+        <div>{specs.map(([k, v]) => <div key={k} className="kv"><span className="mut">{k}</span><b>{v}</b></div>)}</div>
+        {nutri.length > 0 && <div><b style={{ fontSize: 13 }}>{t('പോഷക വിവരം (100 ഗ്രാമിൽ)', 'Nutrition (per 100 g)')}</b>{nutri.map((o) => <div key={o[0]} className="kv"><span className="mut">{o[li]}</span><b>{info.nutri[o[0]]}</b></div>)}</div>}</div>
       <div className="sec"><h2>{t('വിൽക്കുന്നത്', 'Sold by')}</h2>
         <div className="row"><i className="avatar">{[...p.shop][0]}</i><div style={{ flex: 1 }}><b style={{ fontSize: 14 }}>{p.shop}</b>{p.fssai && <div className="mut">FSSAI: {p.fssai}</div>}</div>{(p.seller_id > 0 || p.sample) && <a className="btn" href={p.sample ? '/shop' : `/shop/${p.seller_id}`}>{t('കട കാണൂ', 'View shop')}</a>}</div>
         {p.story && <div className="mut" style={{ whiteSpace: 'pre-wrap' }}>{p.story}</div>}</div>

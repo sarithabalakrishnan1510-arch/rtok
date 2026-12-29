@@ -1,35 +1,61 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { report } from '../lib/report';
+import { UNITS, PACKS, BEST, VEG, ALLERGENS, STORE, NUTRI } from '../lib/options';
+import { FOOD } from '../lib/util';
 const shrink = (file) => new Promise((res, rej) => {
   const img = new Image(), url = URL.createObjectURL(file);
   img.onload = () => { const k = Math.min(1, 900 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.72)); };
   img.onerror = rej; img.src = url;
 });
-// one size: the same four things for the first, second and third size
-function Size({ n, L, pct }) {
+const box = { border: '1.5px solid var(--ln)', borderRadius: 14, padding: 12, display: 'flex', flexDirection: 'column', gap: 10 };
+const head = (text) => <div style={{ fontSize: 14, fontWeight: 800 }}>{text}</div>;
+// tap to choose; `values` holds the chosen keys
+function Chips({ list, i, values, onTap }) {
+  return (<div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{list.map((o) => <button key={o[0]} type="button" aria-pressed={values.includes(o[0])} className={'chip' + (values.includes(o[0]) ? ' on' : '')} style={{ minHeight: 42 }} onClick={() => onTap(o[0])}>{o[i]}</button>)}</div>);
+}
+// one size: the same things for the first, second and third size
+function Size({ n, no, L, li, pct, need }) {
+  const [num, setNum] = useState('');
+  const [kind, setKind] = useState('g');
   const [amount, setAmount] = useState('');
   const [mrp, setMrp] = useState('');
   const digits = (set) => (e) => set(e.target.value.replace(/\D/g, ''));
   const price = amount ? Math.ceil((Number(amount) * (100 + pct)) / 100) : 0;
-  return (<>
-    <label className="l">{L.unit}<input className="f" name={'unit' + n} placeholder={n === 3 ? '1kg' : n === 2 ? '500g' : '250g'} /></label>
-    <label className="l">{L.amount}<input className="f" name={'amount' + n} required={!n} inputMode="numeric" value={amount} onChange={digits(setAmount)} /></label>
+  return (<div style={box}>
+    {head(`${L.sizeN} ${no}`)}
+    <input className="f" aria-label={L.unit} placeholder={no === 3 ? '1' : no === 2 ? '500' : '250'} required={need} inputMode="decimal" value={num} onChange={(e) => setNum(e.target.value.replace(/[^\d.]/g, ''))} />
+    <input type="hidden" name={'unit' + n} value={num ? (kind === 'pcs' ? `${num} pcs` : num + kind) : ''} />
+    <Chips list={UNITS} i={li} values={[kind]} onTap={setKind} />
+    <label className="l">{L.amount}<input className="f" name={'amount' + n} required inputMode="numeric" value={amount} onChange={digits(setAmount)} /></label>
     {price > 0 && <div className="note ok">{L.shown} ₹{price} ({pct}%)</div>}
-    <label className="l">{L.mrp}<input className="f" name={'mrp' + n} inputMode="numeric" value={mrp} onChange={digits(setMrp)} /></label>
+    <label className="l">{L.mrp}<input className="f" name={'mrp' + n} required inputMode="numeric" value={mrp} onChange={digits(setMrp)} /></label>
     {price > 0 && mrp && Number(mrp) < price && <div className="note err">{L.lowmrp} ₹{price}</div>}
-  </>);
+  </div>);
 }
 export default function ProductForm({ action, cats, pct, L, seller }) {
   const [photos, setPhotos] = useState([]);
   const [desc, setDesc] = useState('');
   const [busy, start] = useTransition();
   const [fail, setFail] = useState('');
+  const [category, setCategory] = useState(cats[0]?.[0] || '');
+  const [sizes, setSizes] = useState(1);
+  const [pack, setPack] = useState('');
+  const [best, setBest] = useState('');
+  const [veg, setVeg] = useState('');
+  const [allergens, setAllergens] = useState([]);
+  const [store, setStore] = useState([]);
+  const [miss, setMiss] = useState('');
+  const food = FOOD.includes(category), li = L.lang === 'en' ? 2 : 1;
+  const flip = (set) => (k) => set((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]));
   // sent by hand so that a failure shows here, with everything typed still in place
   const send = (e) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     setFail('');
+    const missing = !photos.length ? L.needPhoto : food && !best ? L.needBest : food && !veg ? L.needVeg : '';
+    setMiss(missing);
+    if (missing) return;
     start(async () => {
       try { await action(fd); } catch (err) {
         if (String(err?.digest).startsWith('NEXT_REDIRECT')) throw err;
@@ -50,17 +76,31 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
     <label className="l">{L.photo}<input className="f" type="file" accept="image/*" multiple onChange={pick} /></label>
     <div className="row" style={{ justifyContent: 'flex-start' }}>{photos.map((p, i) => <span key={i}><img src={p} alt="" style={{ width: 70, height: 70, objectFit: 'cover', borderRadius: 10 }} /><input type="hidden" name="photo" value={p} /></span>)}</div>
     {F('name', L.name, { required: true })}
-    <label className="l">{L.cat}<select className="f" name="category">{cats.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
-    {[1, 2, 3].map((i) => { const n = i > 1 ? i : ''; const body = <Size n={n} L={L} pct={pct} />;
-      return i === 1 ? <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{body}</div>
-        : <details key={i}><summary style={{ minHeight: 44, fontSize: 13, fontWeight: 700 }}>+ {L['size' + i]}</summary><div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{body}</div></details>; })}
-    {F('ingredients', L.ingredients)}{F('pack', L.pack)}{F('best', L.best)}
+    <label className="l">{L.cat}<select className="f" name="category" value={category} onChange={(e) => setCategory(e.target.value)}>{cats.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+    <Size n="" no={1} L={L} li={li} pct={pct} need={food} />
+    {sizes > 1 && <Size n={2} no={2} L={L} li={li} pct={pct} need />}
+    {sizes > 2 && <Size n={3} no={3} L={L} li={li} pct={pct} need />}
+    {sizes < 3 && <button type="button" className="btn" onClick={() => setSizes(sizes + 1)}>+ {sizes === 1 ? L.add2 : L.add3}</button>}
+    {F('ingredients', L.ingredients)}
+    {head(L.packQ)}<Chips list={PACKS} i={li} values={[pack]} onTap={setPack} /><input type="hidden" name="pack" value={pack} />
+    {food && <>
+      {head(L.bestQ)}<Chips list={BEST} i={li} values={[best]} onTap={setBest} /><input type="hidden" name="best" value={best} />
+      {best && <div className="note ok">{L.buyerSees} <b>{L.bestPre} {BEST.find((o) => o[0] === best)[li]}{L.bestPost}</b></div>}
+      {head(L.vegQ)}<Chips list={VEG} i={li} values={[veg]} onTap={setVeg} /><input type="hidden" name="veg" value={veg} />
+      {head(L.allergenQ)}<Chips list={[['', 'ഒന്നുമില്ല', 'None'], ...ALLERGENS]} i={li} values={allergens.length ? allergens : ['']} onTap={(k) => (k ? flip(setAllergens)(k) : setAllergens([]))} />
+      {allergens.map((k) => <input key={k} type="hidden" name="allergen" value={k} />)}
+      {head(L.storeQ)}<Chips list={STORE} i={li} values={store} onTap={flip(setStore)} />
+      {store.map((k) => <input key={k} type="hidden" name="store" value={k} />)}
+      {head(L.nutriQ)}{NUTRI.map((o) => <label className="l" key={o[0]}>{o[li]}<input className="f" name={'n_' + o[0]} inputMode="decimal" /></label>)}
+    </>}
+    <div className="note ok">{L.auto}</div>
     {F('ship', L.ship, { required: true, inputMode: 'numeric' })}
     {F('stock', L.stock, { inputMode: 'numeric', defaultValue: 1 })}
     <label className="row" style={{ justifyContent: 'flex-start', minHeight: 44 }}><input type="checkbox" name="mto" /> {L.mto}</label>
     <label className="l">{L.desc}<textarea className="f" name="description" rows={4} value={desc} onChange={(e) => setDesc(e.target.value)} /></label>
     <button type="button" className="btn" onClick={speak}>🎤 {L.voice}</button>
     {F('video', L.video, { placeholder: 'https://youtube.com/shorts/...' })}
+    {miss && <div className="note err">{miss}</div>}
     {fail && <div className="note err">{L.failed}<br /><small>{fail}</small></div>}
     <button className="btn y" disabled={busy}>{busy ? L.saving : L.save}</button>
   </form>);
