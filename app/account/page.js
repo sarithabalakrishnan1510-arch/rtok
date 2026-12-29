@@ -8,7 +8,7 @@ import Icon from '../../components/icons';
 import Notify from '../../components/Notify';
 import { notifyText } from '../../lib/notifyText';
 import Msg from '../../components/Msg';
-import PhotoPick from '../../components/PhotoPick';
+import AvatarPick from '../../components/AvatarPick';
 import { custLogout, savePhoto } from '../actions';
 export const dynamic = 'force-dynamic';
 export default async function Account({ searchParams }) {
@@ -21,7 +21,7 @@ export default async function Account({ searchParams }) {
   const [shop] = me ? await q('select status from sellers where customer_id=$1', [me.id]) : [];
   if (shop) rows.unshift(['/seller', 'sell', t('എൻ്റെ കട', 'My shop'), shop.status === 'live' ? t('ഓർഡർ, ഉൽപ്പന്നങ്ങൾ', 'Orders, products') : shop.status === 'blocked' ? t('തടഞ്ഞു', 'Blocked') : shop.status === 'rejected' ? t('തിരുത്തി വീണ്ടും അയക്കൂ', 'Needs correction') : t('അംഗീകാരം കാത്ത്', 'Waiting for approval')]);
   return (<><AccHead title={t('എൻ്റെ അക്കൗണ്ട്', 'My account')} /><Msg m={(await searchParams).m} t={t} />
-    {me ? <div className="me"><PhotoPick save={savePhoto} src={me.photo_v ? `/account/photo?v=${me.id}.${me.photo_v}` : ''} L={{ initial: (me.name || me.email).charAt(0).toUpperCase(), change: t('ഫോട്ടോ മാറ്റൂ', 'Change photo'), bad: t('ഈ ഫോട്ടോ എടുക്കാൻ പറ്റിയില്ല.', 'Could not read this photo.') }} />
+    {me ? <div className="me"><AvatarPick save={savePhoto} src={me.photo_v ? `/account/photo?v=${me.id}.${me.photo_v}` : ''} L={{ initial: (me.name || me.email).charAt(0).toUpperCase(), change: t('ഫോട്ടോ മാറ്റൂ', 'Change photo'), bad: t('ഈ ഫോട്ടോ എടുക്കാൻ പറ്റിയില്ല.', 'Could not read this photo.') }} />
         <div style={{ minWidth: 0 }}><b>{me.name}</b><div className="mut" style={{ wordBreak: 'break-all' }}>{me.email}</div>
           <div className="mut">{t('ഫോട്ടോ ചേർക്കാൻ വട്ടത്തിൽ അമർത്തൂ', 'Tap the circle to add a photo')}</div>
           {me.photo_v > 0 && <form action={savePhoto}><button className="linkbtn">{t('ഫോട്ടോ നീക്കൂ', 'Remove photo')}</button></form>}</div></div>
