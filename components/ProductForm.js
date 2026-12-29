@@ -14,7 +14,7 @@ const head = (text) => <div style={{ fontSize: 14, fontWeight: 800 }}>{text}</di
 const two = { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 8, alignItems: 'end' };
 const three = { display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8 };
 const rowStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, width: '100%', minHeight: 50, padding: '10px 12px', border: '1.5px solid var(--ln)', borderRadius: 14, background: '#fff', textAlign: 'left' };
-const ICONS = { honey: '🍯', food: '🍪', grain: '🌾', masala: '🌶️', oil: '🥥', pickle: '🥭', beauty: '🧴', craft: '🧺', home: '🏠', gift: '🎁', other: '➕' };
+const ICONS = { food: '🍪', sweet: '🍰', pickle: '🥭', grain: '🌾', masala: '🌶️', spice: '🌿', honey: '🍯', oil: '🥥', drink: '🥤', tea: '☕', fish: '🐟', dryfruit: '🥜', millet: '🥣', beauty: '🧴', clean: '🧽', craft: '🧺', home: '🏠', gift: '🎁', other: '➕' };
 const EMPTY = { step: 1, category: '', edible: '', photos: Array(6).fill(''), sizes: 1, pack: '', best: '', veg: '', pres: '', allergens: [], store: [], mto: false, days: '', v: { stock: '1' } };
 // tap to choose; `values` holds the chosen keys
 function Chips({ list, i, values, onTap }) {
@@ -119,7 +119,10 @@ export default function ProductForm({ action, cats, pct, L, seller, draft }) {
     {!ready && <div className="mut">…</div>}
 
     <div style={{ display: ready && step === 1 ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
-      <div style={three}>{[...cats, ['other', L.otherShort]].map(([k, n]) => <button key={k} type="button" aria-pressed={category === k} onClick={() => set('category', k)} style={{ border: `2px solid ${category === k ? 'var(--g)' : 'var(--ln)'}`, background: category === k ? 'var(--soft)' : '#fff', borderRadius: 16, padding: '12px 4px' }}><div style={{ fontSize: 30 }}>{ICONS[k] || (isFoodCat(k) ? '🍽️' : '📦')}</div><b style={{ fontSize: 12 }}>{n}</b></button>)}</div>
+      {[[L.forFood, cats.filter(([k]) => isFoodCat(k))], [L.forOther, [...cats.filter(([k]) => !isFoodCat(k)), ['other', L.otherShort]]]].map(([title, list]) => <div key={title} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {head(title)}
+        <div style={three}>{list.map(([k, n]) => <button key={k} type="button" aria-pressed={category === k} onClick={() => set('category', k)} style={{ border: `2px solid ${category === k ? 'var(--g)' : 'var(--ln)'}`, background: category === k ? 'var(--soft)' : '#fff', borderRadius: 16, padding: '12px 1px' }}><div style={{ fontSize: 30 }}>{ICONS[k] || (isFoodCat(k) ? '🍽️' : '📦')}</div><b style={{ fontSize: 11.5 }}>{n}</b></button>)}</div>
+      </div>)}
       {other && <>
         {F('what', L.whatQ, { maxLength: 40 })}
         {head(L.edibleQ)}<Chips list={[['yes', 'അതെ', 'Yes'], ['no', 'അല്ല', 'No']]} i={li} values={[edible]} onTap={(k) => set('edible', k)} /><input type="hidden" name="edible" value={edible} />

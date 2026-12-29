@@ -10,6 +10,15 @@ const ART = {
   craft: <><path d="M10 13c0-10 12-10 12 0" fill="none" /><path d="M4 13h24l-3 13a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z" fill="#E0A35B" /><path d="M6 19h20M12 13l1 15M20 13l-1 15" fill="none" /></>,
   gift: <><rect x="5" y="13" width="22" height="15" rx="2" fill="#E8A6D6" /><rect x="3" y="9" width="26" height="6" rx="2" fill="#F0A892" /><path d="M16 9v19M16 9c-8-1-7-9 0 0 7-9 8-1 0 0z" fill="#F4CE5B" /></>,
   home: <><path d="M6 14v13h20V14" fill="#FFE3A3" /><path d="M3 16L16 5l13 11z" fill="#E4695B" /><rect x="13" y="19" width="6" height="8" fill="#A9744F" /></>,
+  honey: <><rect x="10" y="4" width="12" height="5" rx="2" fill="#06431A" /><path d="M9 9h14c3 3 4 5 4 9s-2 10-5 10H10c-3 0-5-6-5-10s1-6 4-9z" fill="#F2B93B" /><path d="M16 14l4 2.500v5L16 24l-4-2.500v-5z" fill="#FFF3CF" /></>,
+  sweet: <><path d="M5 16h22v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" fill="#E9B08B" /><path d="M5 16c0-5 5-7 11-7s11 2 11 7c-3 3-5-1-8 1s-4 2-6 0-5 2-8-1z" fill="#F6C6D4" /><circle cx="16" cy="6" r="3" fill="#D9533B" /></>,
+  spice: <><path d="M7 25C5 13 14 5 27 5c0 13-8 22-20 20z" fill="#8DBF6B" /><path d="M7 25L22 10" fill="none" /><circle cx="24" cy="24" r="4" fill="#5B4636" /><circle cx="17" cy="28" r="3" fill="#5B4636" /></>,
+  drink: <><path d="M8 10h16l-2 18H10z" fill="#FFFFFF" /><path d="M9 17h14l-1 11H10z" fill="#F59E45" /><path d="M17 10l4-7h5" fill="none" /></>,
+  tea: <><path d="M5 13h19v7c0 5-4 8-9 8h-1c-5 0-9-3-9-8z" fill="#C58B5A" /><path d="M24 15c5-1 5 7-1 7" fill="none" /><path d="M11 9c-2-2 2-3 0-6M18 9c-2-2 2-3 0-6" fill="none" /></>,
+  fish: <><path d="M3 16c5-9 15-9 20 0-5 9-15 9-20 0z" fill="#9DBBD8" /><path d="M23 16l6-7v14z" fill="#7FA3C6" /><circle cx="9" cy="14" r="1.400" fill="#06431A" /></>,
+  dryfruit: <><path d="M10 5c6 2 9 8 7 14-1 4-6 5-9 2-4-4-3-12 2-16z" fill="#C58B5A" /><path d="M22 12c6 2 8 9 4 14-3 3-9 3-11-1 4-2 6-7 7-13z" fill="#E9C98B" /></>,
+  millet: <><path d="M4 16h24c0 7-6 12-12 12S4 23 4 16z" fill="#7FBF8A" /><path d="M7 16c1-6 5-9 9-9s8 3 9 9z" fill="#E9C94B" /><path d="M12 13h.01M17 11h.01M20 14h.01M15 14h.01" fill="none" /></>,
+  clean: <><path d="M11 13h10l2 4v9a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2v-9z" fill="#8FD3C8" /><path d="M13 13V8h7V4h-9l-3 3h5" fill="#06431A" /><circle cx="26" cy="8" r="2" fill="#A9D3F5" /><circle cx="27" cy="14" r="1.500" fill="#A9D3F5" /></>,
 };
 export default function Cats({ items, cat }) {
   return (<nav className="ctiles">{items.map(([k, l]) => <a key={k || 'all'} href={k ? `/?cat=${k}` : '/'} className={cat === k ? 'on' : ''}>
