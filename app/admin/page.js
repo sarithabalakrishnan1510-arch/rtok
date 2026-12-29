@@ -22,6 +22,8 @@ import { ADMIN_HOST, isAdminHost } from '../../lib/adminHost';
 import { installText } from '../../lib/install';
 import AdminInstall from '../../components/AdminInstall';
 import Application from './Application';
+import SellerPages from './SellerPages';
+import { adminTrack } from '../adminActions';
 export const dynamic = 'force-dynamic';
 export const metadata = { robots: { index: false } };
 const Ret = ({ id, v, label, cls = 'ol' }) => (<form action={adminReturn}><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={v} /><button className={cls}>{label}</button></form>);
@@ -78,6 +80,8 @@ export default async function Admin({ searchParams }) {
 
   if (tab === 'sellers' && sp.app) return <Application id={Number(sp.app)} m={m} t={t} wa={wa} />;
 
+  if (tab === 'sellers' && (sp.add || sp.edit || sp.product)) return <SellerPages sp={sp} lang={lang} t={t} />;
+
   if (tab === 'sellers') {
     const counts = Object.fromEntries((await q('select status, count(*)::int c from sellers group by status')).map((x) => [x.status, x.c]));
     const sellers = await q(`select s.*, (select count(*)::int from products p where p.seller_id=s.id) np,
@@ -88,6 +92,7 @@ export default async function Admin({ searchParams }) {
     const extra = await customCats();
     const TAG = { pending: ['w', t('കാത്ത്', 'Waiting')], live: ['ok2', t('ലൈവ്', 'Live')], blocked: ['no', t('തടഞ്ഞു', 'Blocked')], rejected: ['no', t('തള്ളി', 'Rejected')] };
     return shell(t('സെല്ലർമാർ', 'Sellers'), t(`${n.sa} സെല്ലർ`, `${n.sa} sellers`), <>
+      <a className="abig go" href="/admin?tab=sellers&add=1">+ {t('സെല്ലറെ ചേർക്കുക', 'Add seller')}</a>
       {search(t('കട, പേര്, ഫോൺ', 'Search shop, name or phone'))}
       <Chips base="/admin?tab=sellers" on={f || 'all'} items={[['all', `${t('എല്ലാം', 'All')} ${n.sa}`], ['pending', `${t('കാത്ത്', 'Waiting')} ${counts.pending || 0}`], ['live', `${t('ലൈവ്', 'Live')} ${counts.live || 0}`], ['blocked', `${t('തടഞ്ഞത്', 'Blocked')} ${counts.blocked || 0}`]]} />
       {!sellers.length && <div className="dc dk">{t('ആരുമില്ല.', 'Nobody here.')}</div>}
@@ -99,6 +104,7 @@ export default async function Admin({ searchParams }) {
         {x.status === 'pending' && <div className="dacts"><a className="go" href={`/admin?tab=sellers&app=${x.id}`}>{t('പരിശോധിച്ച് അംഗീകരിക്കൂ', 'Check & approve')}</a></div>}
         {kycs[x.id]?.other_cat && !extra.some((c) => c[1] === kycs[x.id].other_cat) && <form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 10 }}><input type="hidden" name="kind" value="category" /><input type="hidden" name="id" value={x.id} />
           <b style={{ fontSize: 13 }}>{t('പുതിയ കാറ്റഗറി അപേക്ഷ', 'New category request')}</b><input className="f" name="ml" defaultValue={kycs[x.id].other_cat} maxLength={30} aria-label="Category name" /><input className="f" name="en" placeholder={t('ഇംഗ്ലീഷ് പേര് (വേണമെങ്കിൽ)', 'English name (optional)')} maxLength={30} /><button className="ol">{t('കാറ്റഗറി ചേർക്കുക', 'Add category')}</button></form>}
+        {x.status !== 'pending' && <div className="dacts"><a className="ol" href={`/admin?tab=sellers&edit=${x.id}`}>✏️ {t('വിവരം തിരുത്തുക', 'Edit details')}</a>{x.status === 'live' && <a className="ol" href={`/admin?tab=sellers&product=${x.id}`}>＋ {t('ഉൽപ്പന്നം', 'Add product')}</a>}</div>}
         <div className="dacts">{x.status !== 'pending' && <a className="ol" href={`/admin?tab=sellers&app=${x.id}`}>{t('മുഴുവൻ വിവരം', 'Full details')}</a>}<a className="ol" href={`tel:+91${x.phone}`}>📞 {t('വിളിക്കൂ', 'Call')}</a>
           {x.status !== 'pending' && <a className="ol" target="_blank" rel="noreferrer" href={wa(kycs[x.id]?.whatsapp || x.phone, x.status === 'live' ? `RTOK: Your shop "${x.shop}" is approved. You can add products now: https://rtok.vercel.app/seller` : x.status === 'rejected' ? `RTOK: Your application needs a correction: ${x.reason}. Please correct and send again: https://rtok.vercel.app/seller` : `RTOK: ${x.shop}`)}>WhatsApp</a>}
           {x.status === 'blocked' && <Act kind="seller" id={x.id} to="live" label={t('തടസ്സം നീക്കുക', 'Unblock')} />}{x.status === 'live' && <Act kind="seller" id={x.id} to="blocked" label={t('തടയുക', 'Block')} />}</div>
@@ -161,7 +167,10 @@ export default async function Admin({ searchParams }) {
           <a className="ol" target="_blank" rel="noreferrer" href={wa(o.sphone, 'RTOK: ' + o.code + ' https://rtok.vercel.app/seller')}>{t('സെല്ലറെ WhatsApp', 'WhatsApp seller')}</a>
           {['new', 'shipped'].includes(o.status) && <form action={adminSet}><input type="hidden" name="kind" value="order" /><input type="hidden" name="id" value={o.id} /><input type="hidden" name="to" value="cancelled" /><ConfirmButton className="ol" ask={t(`ഓർഡർ റദ്ദാക്കി ${rs(o.price * o.qty + o.ship)} തിരികെ അയക്കട്ടേ?`, `Cancel this order and send ${rs(o.price * o.qty + o.ship)} back to the buyer?`)} label={o.pay_id ? t('റദ്ദ് + റീഫണ്ട്', 'Cancel & refund') : t('റദ്ദാക്കുക', 'Cancel')} /></form>}
           {o.complaint && !o.complaint_done && <Act kind="solved" id={o.id} to="" label={t('പരാതി തീർന്നു', 'Solved')} />}
-          {o.complaint && !o.complaint_done && o.pay_id && !o.refund_id && !o.paid && o.status !== 'cancelled' && <form action={adminSet}><input type="hidden" name="kind" value="refund" /><input type="hidden" name="id" value={o.id} /><ConfirmButton className="ol" ask={t(`${rs(o.price * o.qty + o.ship)} തിരികെ അയക്കട്ടേ?`, `Send ${rs(o.price * o.qty + o.ship)} back to the buyer?`)} label={t('റീഫണ്ട്', 'Refund')} /></form>}</div></div>))}</>);
+          {o.complaint && !o.complaint_done && o.pay_id && !o.refund_id && !o.paid && o.status !== 'cancelled' && <form action={adminSet}><input type="hidden" name="kind" value="refund" /><input type="hidden" name="id" value={o.id} /><ConfirmButton className="ol" ask={t(`${rs(o.price * o.qty + o.ship)} തിരികെ അയക്കട്ടേ?`, `Send ${rs(o.price * o.qty + o.ship)} back to the buyer?`)} label={t('റീഫണ്ട്', 'Refund')} /></form>}</div>
+        {['new', 'shipped'].includes(o.status) && <details className="fold"><summary className="dacts"><span className="ol">🚚 {o.tracking ? t('ട്രാക്കിങ് തിരുത്തുക', 'Change tracking') : t('ട്രാക്കിങ് ID ചേർക്കുക', 'Add tracking ID')}</span></summary>
+          <form action={adminTrack}><input type="hidden" name="id" value={o.id} /><label className="pct wide">{t('കൊറിയർ', 'Courier')}<input name="courier" required list="couriers" defaultValue={o.courier} /></label><label className="pct wide">{t('ട്രാക്കിങ് നമ്പർ', 'Tracking number')}<input name="tracking" required defaultValue={o.tracking} /></label><div className="dacts"><button className="go" style={{ flex: 1 }}>✓ {t('അയച്ചു', 'Sent')}</button></div></form></details>}</div>))}
+      <datalist id="couriers">{['India Post', 'DTDC', 'Delhivery', 'Blue Dart', 'Professional Couriers'].map((x) => <option key={x} value={x} />)}</datalist></>);
   }
 
   if (tab === 'payments') {

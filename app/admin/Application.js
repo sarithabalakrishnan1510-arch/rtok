@@ -9,7 +9,7 @@ const Row = ({ a, b }) => (<div className="arow"><span>{a}</span><b>{b || '—'}
 export default async function Application({ id, m, t, wa }) {
   const [s] = Number.isInteger(id) && id > 0 ? await q(`select s.*, to_char(s.created at time zone 'Asia/Kolkata','DD Mon, HH12:MI am') as applied from sellers s where id=$1`, [id]) : [];
   if (!s) return <div className="dash"><div className="dwrap" style={{ marginTop: 0, padding: 20 }}><a className="ol" href="/admin?tab=sellers">‹ {t('സെല്ലർമാർ', 'Sellers')}</a></div></div>;
-  const [k] = await q('select k.*, c.email from seller_kyc k join sellers x on x.id=k.seller_id left join customers c on c.id=x.customer_id where k.seller_id=$1', [id]);
+  const [k] = await q(`select k.*, coalesce(nullif(c.email,''), x.invite_email) email from seller_kyc k join sellers x on x.id=k.seller_id left join customers c on c.id=x.customer_id where k.seller_id=$1`, [id]);
   const has = (await q('select kind from seller_docs where seller_id=$1', [id])).map((d) => d.kind);
   const pending = s.status === 'pending';
   const Tick = ({ name, children }) => pending && <label className="atick"><input type="checkbox" name={'ck_' + name} form="approve" required /><span>{children}</span></label>;

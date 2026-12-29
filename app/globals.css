@@ -200,3 +200,4 @@ button.abig{display:block;width:100%;text-align:center;font-weight:800;font-size
 .clock button{border:1.5px solid #06431A;border-radius:30px;padding:9px 16px;font-weight:800;font-size:13px;color:#06431A;background:#fff;flex:none}
 .clock.open{display:block}.clock.open input[type=number]{width:100%;border:2px solid #06431A;border-radius:12px;background:#fff;text-align:center;font-size:22px;font-weight:800;padding:8px;margin:8px 0}.clock.open>div{display:flex;gap:8px;margin-top:10px}.clock.open>div button{flex:1}.clock.open button.fill{background:#06431A;color:#fff}
 .dc>.clock{margin:0}
+a.abig{display:block;text-align:center;font-weight:800;font-size:15px;border-radius:30px;padding:14px;margin-bottom:10px;text-decoration:none}a.abig.go{background:#06431A;color:#fff}

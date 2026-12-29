@@ -10,6 +10,7 @@ const M = {
   video: ['YouTube ലിങ്ക് ശരിയല്ല.', 'That is not a YouTube link.'],
   fssai: ['ഭക്ഷണ സാധനങ്ങൾക്ക് FSSAI നമ്പർ വേണം.', 'Food items need an FSSAI number.'],
   photo: ['ഒരു ഫോട്ടോയെങ്കിലും ചേർക്കൂ.', 'Add at least one photo.'],
+  padded: ['ഉൽപ്പന്നം സൈറ്റിൽ ചേർത്തു ✓', 'Product added to the site ✓'],
   added: ['ചേർത്തു. അംഗീകാരത്തിന് ശേഷം സൈറ്റിൽ വരും.', 'Added. It appears after approval.'],
   saved: ['സേവ് ചെയ്തു.', 'Saved.'],
   stock: ['ഈ ഉൽപ്പന്നം തീർന്നു.', 'Sorry, out of stock.'],

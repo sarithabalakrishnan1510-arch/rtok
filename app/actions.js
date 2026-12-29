@@ -9,8 +9,9 @@ import { addrFrom, saveAddress } from '../lib/addressSave';
 import { refundOrder } from '../lib/pay';
 import { ready } from '../lib/payout';
 import { sellerId } from '../lib/seller';
-import { allCats } from '../lib/cats';
-import { DISTRICTS, FOOD, SELLS, DOCS, clean, int, phone, youtubeId, json } from '../lib/util';
+import { DISTRICTS, FOOD, DOCS, clean, int, phone, youtubeId, json } from '../lib/util';
+import { readSeller, sellerArgs, sellerSql } from '../lib/sellerInput';
+import { createProduct } from '../lib/product';
 
 const back = (path, msg) => redirect(path + (path.includes('?') ? '&' : '?') + 'm=' + msg);
 const need = async (role, path) => { const id = role === 'seller' ? await sellerId() : await session(role); if (id === null) redirect(path); return id; };
@@ -24,46 +25,16 @@ export async function register(f) {
   const [prev] = await q('select id, status from sellers where customer_id=$1', [me.id]);
   if (prev && prev.status !== 'rejected') redirect('/seller');
   const have = prev ? (await q('select kind from seller_docs where seller_id=$1', [prev.id])).map((d) => d.kind) : [];
-  const v = (k, max = 80) => clean(f.get(k), max);
-  const code = (k) => v(k, 40).replace(/[\s-]/g, '').toUpperCase();
-  const name = v('name') || clean(me.name || me.email, 80), shop = v('shop'), ph = phone(f.get('phone')), wa = f.get('whatsapp') ? phone(f.get('whatsapp')) : '';
-  const cats = [...new Set(f.getAll('cats').map(String))].filter((k) => SELLS.some((c) => c[0] === k));
-  const other = cats.includes('other') ? v('other', 40) : '';
-  const house = v('house', 150), place = v('place'), district = v('district'), pincode = v('pincode', 6);
-  const pan = code('pan'), gstType = f.get('gstType') === 'enrol' ? 'enrol' : 'gstin', gst = code('gst'), fssai = code('fssai');
-  const accName = v('accName'), accNo = code('accNo'), accNo2 = code('accNo2'), ifsc = code('ifsc'), upi = v('upi');
-  if (!shop) return { err: 'shop' };
-  if (!ph || (f.get('whatsapp') && !wa)) return { err: 'phone' };
-  if (!cats.length || (cats.includes('other') && !other)) return { err: 'cats' };
-  if (!house || !place || !DISTRICTS.includes(district) || !/^\d{6}$/.test(pincode)) return { err: 'addr' };
-  if (!/^[A-Z]{5}\d{4}[A-Z]$/.test(pan)) return { err: 'pan' };
-  if (!/^[A-Z0-9]{15}$/.test(gst)) return { err: 'gst' };
-  const food = cats.some((c) => FOOD.includes(c));
-  if ((food && !fssai) || (fssai && !/^\d{14}$/.test(fssai))) return { err: 'fssai' };
-  if (!accName || !/^\d{9,18}$/.test(accNo)) return { err: 'acc' };
-  if (accNo !== accNo2) return { err: 'acc2' };
-  if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) return { err: 'ifsc' };
-  if (upi && !/^[\w.\-]{2,}@[A-Za-z][\w.\-]+$/.test(upi)) return { err: 'upi' };
-  const docs = {};
-  for (const k of DOCS) {
-    const m = String(f.get('doc_' + k) || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
-    if (m && m[1].length < 900000) docs[k] = m[1];
-  }
-  if (['pan', 'cheque', 'address', 'sign'].some((k) => !docs[k] && !have.includes(k))) return { err: 'docs' };
+  const x = readSeller(f, { fallbackName: clean(me.name || me.email, 80), have });
+  if (x.err) return x;
   if (f.get('agree1') !== 'on' || f.get('agree2') !== 'on') return { err: 'agree' };
-  // one statement: the seller, the private details and the photos are saved together or not at all
-  const args = [name, shop, ph, district, place, fssai, gst, v('story', 600), prev ? prev.id : me.id,
-    wa || '', JSON.stringify(cats), other, house, pincode, pan, gstType, accName, accNo, ifsc, upi];
-  const rows = Object.entries(docs).map(([k, d]) => { args.push(k, d); return `($${args.length - 1}::text,$${args.length}::text)`; });
+  const { shop, ph, place, district } = x;
   if (prev && (await q('select 1 from sellers where phone=$1 and id<>$2', [ph, prev.id])).length) return { err: 'exists' };
   const head = prev
     ? `update sellers set name=$1,shop=$2,phone=$3,district=$4,place=$5,fssai=$6,gst=$7,story=$8,status='pending',reason='',created=now() where id=$9 and status='rejected' returning id`
     : `insert into sellers(name,shop,phone,pass,district,place,fssai,gst,story,customer_id) values($1,$2,$3,'',$4,$5,$6,$7,$8,$9) on conflict do nothing returning id`;
-  const r = await q(`with s as (${head}),
-    k as (insert into seller_kyc(seller_id,whatsapp,cats,other_cat,house,pincode,pan,gst_type,acc_name,acc_no,ifsc,upi) select id,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20 from s
-      on conflict(seller_id) do update set whatsapp=$10,cats=$11,other_cat=$12,house=$13,pincode=$14,pan=$15,gst_type=$16,acc_name=$17,acc_no=$18,ifsc=$19,upi=$20)${rows.length ? `,
-    d as (insert into seller_docs(seller_id,kind,data) select s.id, x.kind, x.data from s, (values ${rows.join(',')}) as x(kind,data) on conflict(seller_id,kind) do update set data=excluded.data)` : ''}
-    select id from s`, args);
+  const args = sellerArgs(x, prev ? prev.id : me.id);
+  const r = await q(sellerSql(head, x, args), args);
   if (!r.length) return { err: 'exists' };
   await notify('admin', 1, { title: 'പുതിയ സെല്ലർ അപേക്ഷ', body: `${shop} · ${place}, ${district}`, url: '/admin', tag: 'seller' + r[0].id });
   redirect('/seller');
@@ -80,28 +51,8 @@ export async function addProduct(f) {
   const sid = await need('seller', '/seller');
   const [s] = await q('select status, fssai from sellers where id=$1', [sid]);
   if (s?.status !== 'live') back('/seller?tab=products', 'wait');
-  const name = clean(f.get('name'), 80), category = clean(f.get('category')), unit = clean(f.get('unit'), 30), description = clean(f.get('description'), 1500);
-  const amount = int(f.get('amount'), 1, 100000), ship = int(f.get('ship'), 0, 5000), mrp = int(f.get('mrp') || 0, 0, 200000), stock = int(f.get('stock') || 0, 0, 10000);
-  const link = clean(f.get('video'), 200), video = youtubeId(link);
-  const sizes = [];
-  for (const i of [2, 3]) {
-    const u = clean(f.get('unit' + i), 30), a = int(f.get('amount' + i) || 0, 0, 100000), m = int(f.get('mrp' + i) || 0, 0, 200000);
-    if (u && a && m !== null) sizes.push({ unit: u, amount: a, mrp: m });
-  }
-  if (sizes.length && !unit) back('/seller?tab=products&add=1', 'bad');
-  const specs = JSON.stringify({ ingredients: clean(f.get('ingredients'), 200), pack: clean(f.get('pack'), 80), best: clean(f.get('best'), 80) });
-  if (!name || !(await allCats()).some((c) => c[0] === category) || amount === null || ship === null || mrp === null || stock === null) back('/seller?tab=products&add=1', 'bad');
-  if (link && !video) back('/seller?tab=products&add=1', 'video');
-  if (FOOD.includes(category) && !s.fssai) back('/seller?tab=products&add=1', 'fssai');
-  const photos = [];
-  for (const d of f.getAll('photo').slice(0, 3)) {
-    const m = String(d).match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
-    if (m && m[1].length < 900000) photos.push(m[1]);
-  }
-  if (!photos.length) back('/seller?tab=products&add=1', 'photo');
-  const [p] = await q(`insert into products(seller_id,name,category,unit,amount,mrp,ship,stock,made_to_order,description,video,sizes,specs) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
-    [sid, name, category, unit, amount, mrp, ship, stock, f.get('mto') === 'on', description, video, JSON.stringify(sizes), specs]);
-  for (let i = 0; i < photos.length; i++) await q(`insert into photos(product_id,n,mime,data) values($1,$2,'image/jpeg',$3)`, [p.id, i, photos[i]]);
+  const err = await createProduct(f, sid, s.fssai, 'pending');
+  if (err) back('/seller?tab=products&add=1', err);
   back('/seller?tab=products', 'added');
 }
 export async function ship(f) {

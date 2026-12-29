@@ -5,7 +5,7 @@ const shrink = (file) => new Promise((res, rej) => {
   img.onload = () => { const k = Math.min(1, 900 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.72)); };
   img.onerror = rej; img.src = url;
 });
-export default function ProductForm({ action, cats, pct, L }) {
+export default function ProductForm({ action, cats, pct, L, seller }) {
   const [photos, setPhotos] = useState([]);
   const [amount, setAmount] = useState('');
   const [desc, setDesc] = useState('');
@@ -17,6 +17,7 @@ export default function ProductForm({ action, cats, pct, L }) {
   const F = (name, label, extra = {}) => <label className="l">{label}<input className="f" name={name} {...extra} /></label>;
   return (<form action={action} className="sec">
     <h2>{L.title}</h2>
+    {seller && <input type="hidden" name="seller" value={seller} />}
     <label className="l">{L.photo}<input className="f" type="file" accept="image/*" multiple onChange={pick} /></label>
     <div className="row" style={{ justifyContent: 'flex-start' }}>{photos.map((p, i) => <span key={i}><img src={p} alt="" style={{ width: 70, height: 70, objectFit: 'cover', borderRadius: 10 }} /><input type="hidden" name="photo" value={p} /></span>)}</div>
     {F('name', L.name, { required: true })}

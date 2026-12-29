@@ -6,6 +6,7 @@ import { today, week, monthOf, notRefunded } from '../../lib/stats';
 import { get, held, ready, notGone, nextFriday } from '../../lib/payout';
 import { Top, Kpi, Li, Chips, Steps, DNav, rs } from '../../components/dash';
 import ShareShop from '../../components/ShareShop';
+import { productText } from '../../lib/productText';
 import ProductForm from '../../components/ProductForm';
 import Notify from '../../components/Notify';
 import { notifyText } from '../../lib/notifyText';
@@ -100,7 +101,7 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
   }
 
   if (tab === 'products') {
-    if (sp.add && s.status === 'live') return shell(t('പുതിയ ഉൽപ്പന്നം', 'Add product'), '', <div className="dc" style={{ padding: 0, overflow: 'hidden' }}><ProductForm action={addProduct} pct={pct} cats={(await allCats()).map((c) => [c[0], t(c[1], c[2])])} L={{ title: t('പുതിയ ഉൽപ്പന്നം ചേർക്കുക', 'Add new product'), photo: t('ഫോട്ടോ (3 വരെ)', 'Photos (up to 3)'), name: t('പേര്', 'Name'), cat: t('വിഭാഗം', 'Category'), unit: t('തൂക്കം / അളവ്', 'Weight / size'), amount: t('താങ്കൾക്ക് കിട്ടേണ്ട തുക ₹', 'Amount you want ₹'), shown: t('സൈറ്റിലെ വില:', 'Price on site:'), ship: t('ഷിപ്പിംഗ് ചാർജ് ₹', 'Shipping charge ₹'), mrp: t('MRP ₹ (ഉണ്ടെങ്കിൽ)', 'MRP ₹ (if any)'), stock: t('എത്ര എണ്ണം ഉണ്ട്', 'Stock'), mto: t('ഓർഡർ കിട്ടിയ ശേഷം ഉണ്ടാക്കുന്നത്', 'Made to order'), desc: t('വിവരണം', 'Description'), size2: t('രണ്ടാമത്തെ തൂക്കം (വേണമെങ്കിൽ)', 'Second size (optional)'), size3: t('മൂന്നാമത്തെ തൂക്കം (വേണമെങ്കിൽ)', 'Third size (optional)'), ingredients: t('ചേരുവകൾ', 'Ingredients'), pack: t('പാക്ക് (ഉദാ: ഗ്ലാസ് ഭരണി)', 'Pack'), best: t('കാലാവധി', 'Best before'), voice: t('മലയാളത്തിൽ പറഞ്ഞു ചേർക്കൂ', 'Speak in Malayalam'), novoice: t('ഈ ഫോണിൽ വോയ്സ് ലഭ്യമല്ല.', 'Voice input is not available here.'), video: t('YouTube Shorts ലിങ്ക്', 'YouTube Shorts link'), save: t('ചേർക്കുക', 'Add') }} /></div>);
+    if (sp.add && s.status === 'live') return shell(t('പുതിയ ഉൽപ്പന്നം', 'Add product'), '', <div className="dc" style={{ padding: 0, overflow: 'hidden' }}><ProductForm action={addProduct} pct={pct} cats={(await allCats()).map((c) => [c[0], t(c[1], c[2])])} L={productText(t)} /></div>);
     const all = await q(`select p.*, (select count(*)::int from photos h where h.product_id=p.id) photos from products p where seller_id=$1 order by created desc`, [s.id]);
     const is = { low: (p) => p.status === 'live' && !p.hidden && !p.made_to_order && p.stock <= 3, pending: (p) => p.status === 'pending', hidden: (p) => p.hidden };
     const rows = all.filter((p) => (!is[f] || is[f](p)) && (!find || p.name.toLowerCase().includes(find.toLowerCase())));
