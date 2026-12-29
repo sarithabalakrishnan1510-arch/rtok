@@ -7,6 +7,7 @@ import { clean, sellPrice } from '../../lib/util';
 import { week, today, notRefunded, monthOf } from '../../lib/stats';
 import { adminReturn } from '../returnActions';
 import { REASONS, badge, stepAt, stepLabels } from '../../lib/returns';
+import Commission from '../../components/Commission';
 import ConfirmButton from '../../components/ConfirmButton';
 import { dueBySeller, nextFriday, held, get, notGone, ready } from '../../lib/payout';
 import { onlineOn, testMode } from '../../lib/pay';
@@ -25,6 +26,9 @@ export const dynamic = 'force-dynamic';
 export const metadata = { robots: { index: false } };
 const Ret = ({ id, v, label, cls = 'ol' }) => (<form action={adminReturn}><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={v} /><button className={cls}>{label}</button></form>);
 const Act = ({ kind, id, to, label, cls = 'ol' }) => (<form action={adminSet}><input type="hidden" name="kind" value={kind} /><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={to} /><button className={cls}>{label}</button></form>);
+const rateText = (title, t) => ({ title, edit: t('മാറ്റുക', 'Edit'), cancel: t('വേണ്ട', 'Cancel'), save: t('സേവ് ചെയ്ത് പൂട്ടുക', 'Save & lock'),
+  isDefault: t('സാധാരണ നിരക്ക് · ₹100 സാധനം ₹{p}-ന് വിൽക്കും', 'Default rate · ₹100 item sells at ₹{p}'), isOwn: t('പ്രത്യേക നിരക്ക് · ₹100 സാധനം ₹{p}-ന് വിൽക്കും', 'Own rate · ₹100 item sells at ₹{p}'),
+  will: t('₹100 സാധനം ₹{p}-ന് വിൽക്കും', '₹100 item will sell at ₹{p}'), empty: t('ഒഴിച്ചിട്ടാൽ സാധാരണ നിരക്ക് ({d}%)', 'Leave empty for default ({d}%)') });
 const wa = (ph, text) => `https://wa.me/91${ph}?text=${encodeURIComponent(text)}`;
 export default async function Admin({ searchParams }) {
   const sp = await searchParams, m = sp.m;
@@ -89,7 +93,7 @@ export default async function Admin({ searchParams }) {
       {!sellers.length && <div className="dc dk">{t('ആരുമില്ല.', 'Nobody here.')}</div>}
       {sellers.map((x) => (<div key={x.id} className="dc">
         <Li icon={x.shop.charAt(0).toUpperCase()} title={x.shop} sub={`${x.name} · ${x.district} · ${x.np} ${t('ഉൽപ്പന്നം', 'products')}`}><span className={'st ' + TAG[x.status]?.[0]}>{TAG[x.status]?.[1]}</span></Li>
-        {x.status === 'live' && <><form action={adminSet} className="pct"><input type="hidden" name="kind" value="sellerpct" /><input type="hidden" name="id" value={x.id} /><span>{t('ഈ സെല്ലറുടെ കമ്മീഷൻ %', 'Commission % for this seller')}</span><span className="row" style={{ gap: 6 }}><input name="to" defaultValue={x.pct ?? ''} placeholder={String(pct)} inputMode="numeric" aria-label="Commission" /><button className="go">✓</button></span></form>
+        {x.status === 'live' && <><Commission action={adminSet} kind="sellerpct" id={x.id} own={x.pct} def={pct} L={rateText(t('ഈ സെല്ലറുടെ കമ്മീഷൻ', 'Commission'), t)} />
           <div className="pct"><span>{t('വിൽപ്പന', 'Sales')} {rs(x.sales)} · {t('നൽകാനുള്ളത്', 'to pay')}</span><b style={{ color: '#A12F14' }}>{rs(x.due)}</b></div></>}
         {x.status === 'rejected' && <div className="addr">{t('തള്ളിയ കാരണം', 'Rejected because')}: {x.reason}</div>}
         {x.status === 'pending' && <div className="dacts"><a className="go" href={`/admin?tab=sellers&app=${x.id}`}>{t('പരിശോധിച്ച് അംഗീകരിക്കൂ', 'Check & approve')}</a></div>}
@@ -176,7 +180,7 @@ export default async function Admin({ searchParams }) {
         {hold.map((x) => <Li key={'h' + x.shop} icon={x.shop.charAt(0)} title={x.shop} sub={t(`${x.n} ഓർഡർ: പരാതി / റിട്ടേൺ`, `${x.n} order(s): complaint or return`)}><div style={{ textAlign: 'right' }}><b>{rs(x.v)}</b><br /><span className="st no">HOLD</span></div></Li>)}
         {!due.length && !hold.length && <div className="dk">{t('ഇപ്പോൾ നൽകാനൊന്നുമില്ല ✓', 'Nothing to pay now ✓')}</div>}</div>
       <div className="dk" style={{ margin: '0 4px 10px' }}>{t('ഭക്ഷണം എത്തിയ ഉടനും, മറ്റുള്ളവ 3 റിട്ടേൺ ദിവസം കഴിഞ്ഞും ഇവിടെ വരും.', 'Food shows here once delivered; other items after the 3 return days.')}</div>
-      <form action={adminSet} className="dc"><input type="hidden" name="kind" value="commission" /><div className="pct" style={{ margin: 0 }}><span>{t('സാധാരണ കമ്മീഷൻ %', 'Default commission %')}</span><span className="row" style={{ gap: 8 }}><input name="to" defaultValue={pct} inputMode="numeric" aria-label="Commission" /><button className="go">{t('സേവ്', 'Save')}</button></span></div></form>
+      <div className="dc"><Commission action={adminSet} kind="commission" def={pct} L={rateText(t('സാധാരണ കമ്മീഷൻ', 'Default commission'), t)} /></div>
       <div className="dh">{t('അയച്ചത്', 'Paid to sellers')}</div>
       <div className="dc">{hist.length ? hist.map((x, i) => <Li key={i} icon="✓" title={x.shop} sub={x.d + (x.utr ? ' · UTR ' + x.utr : '')}><b style={{ color: 'var(--ok)' }}>{rs(x.v)}</b></Li>) : <div className="dk">{t('ഇതുവരെ ഇല്ല.', 'None yet.')}</div>}</div></>);
   }
