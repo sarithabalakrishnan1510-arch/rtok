@@ -3,6 +3,8 @@ import { q, hasDb } from '../../lib/db';
 import { session } from '../../lib/auth';
 import { commission } from '../../lib/data';
 import { Header } from '../../components/ui';
+import Notify from '../../components/Notify';
+import { notifyText } from '../../lib/notifyText';
 import Msg from '../../components/Msg';
 import { adminLogin, adminSet, adminSetup } from '../actions';
 export const dynamic = 'force-dynamic';
@@ -27,6 +29,7 @@ export default async function Admin({ searchParams }) {
   const orders = await q('select o.*, s.shop, s.phone sphone from orders o join sellers s on s.id=o.seller_id order by o.created desc limit 100');
   const earned = orders.filter((o) => o.status === 'delivered' && o.paid).reduce((a, o) => a + o.commission, 0);
   return (<><Header lang={lang} title="Admin" />
+    <Notify role="admin" L={notifyText(t)} />
     <div className="sec"><div className="row"><span>{t('കിട്ടിയ കമ്മീഷൻ', 'Commission received')}</span><span className="price">₹{earned}</span></div>
       <form action={adminSet} className="row"><input type="hidden" name="kind" value="commission" /><span>{t('കമ്മീഷൻ %', 'Commission %')}</span><input className="f" name="to" defaultValue={pct} style={{ width: 80 }} inputMode="numeric" /><button className="btn">✓</button></form></div>
     <div className="sec"><h2>{t('സെല്ലർമാർ', 'Sellers')}</h2>{sellers.map((s) => (<div key={s.id} style={{ borderTop: '1px solid var(--ln)', paddingTop: 8 }}><b>{s.shop}</b> <span className="off">{s.status}</span><div className="mut">{s.name} · {s.phone} · {s.place}, {s.district}<br />FSSAI: {s.fssai || '—'} · GST: {s.gst || '—'}</div>

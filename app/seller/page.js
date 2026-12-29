@@ -4,6 +4,8 @@ import { session } from '../../lib/auth';
 import { commission } from '../../lib/data';
 import { CATS, DISTRICTS, sellPrice } from '../../lib/util';
 import { Header } from '../../components/ui';
+import Notify from '../../components/Notify';
+import { notifyText } from '../../lib/notifyText';
 import Msg from '../../components/Msg';
 import ProductForm from '../../components/ProductForm';
 import { register, login, logout, addProduct, setStock, ship } from '../actions';
@@ -33,6 +35,7 @@ export default async function Seller({ searchParams }) {
   const ST = { pending: t('അംഗീകാരം കാത്ത്', 'Waiting'), live: t('സൈറ്റിൽ ഉണ്ട്', 'Live'), blocked: t('തടഞ്ഞു', 'Blocked') };
   return (<><Header lang={lang} title={s.shop} /><Msg m={m} t={t} />
     {s.status !== 'live' && <div className="note">{t('താങ്കളുടെ രജിസ്ട്രേഷൻ അംഗീകാരത്തിനായി കാത്തിരിക്കുന്നു.', 'Your registration is waiting for approval.')}</div>}
+    <Notify role="seller" L={notifyText(t)} />
     <div className="sec"><div className="row"><span>{t('സൈറ്റിന് അടയ്ക്കാനുള്ള കമ്മീഷൻ', 'Commission to pay the site')}</span><span className="price">₹{due}</span></div>{s.status === 'live' && <a className="btn" href={`/shop/${s.id}`}>{t('എന്റെ കട (ഷെയർ ചെയ്യാം)', 'My shop (share it)')}</a>}</div>
     <div className="sec"><h2>{t('ഓർഡറുകൾ', 'Orders')}</h2>{!orders.length && <div className="mut">{t('ഇതുവരെ ഓർഡർ ഇല്ല.', 'No orders yet.')}</div>}
       {orders.map((o) => (<div key={o.id} style={{ borderTop: '1px solid var(--ln)', paddingTop: 10 }}>

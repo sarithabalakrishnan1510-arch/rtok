@@ -4,6 +4,8 @@ import { clientId } from '../../lib/google';
 import AccHead from '../../components/AccHead';
 import GoogleButton from '../../components/GoogleButton';
 import Icon from '../../components/icons';
+import Notify from '../../components/Notify';
+import { notifyText } from '../../lib/notifyText';
 import Msg from '../../components/Msg';
 import PhotoPick from '../../components/PhotoPick';
 import { custLogout, savePhoto } from '../actions';
@@ -22,6 +24,7 @@ export default async function Account({ searchParams }) {
           {me.photo_v > 0 && <form action={savePhoto}><button className="linkbtn">{t('ഫോട്ടോ നീക്കൂ', 'Remove photo')}</button></form>}</div></div>
       : <div className="sec" style={{ textAlign: 'center' }}><h2>{t('ലോഗിൻ ചെയ്യൂ', 'Sign in')}</h2><div className="mut">{t('ഓർഡർ ട്രാക്ക് ചെയ്യാനും വിലാസം സേവ് ചെയ്യാനും', 'Track orders and save your address')}</div>
         <GoogleButton next="/account" enabled={!!clientId()} label={t('Google ഉപയോഗിച്ച് തുടരൂ', 'Continue with Google')} soon={t('Google ലോഗിൻ ഉടൻ വരും', 'Google sign-in coming soon')} /></div>}
+    {me && <Notify role="cust" L={notifyText(t)} />}
     <div className="list">{rows.map(([href, icon, title, sub]) => <a key={href} href={href}><Icon d={icon} /><div><b>{title}</b><div className="mut">{sub}</div></div><em>›</em></a>)}</div>
     {me && <form action={custLogout} style={{ padding: '20px 16px' }}><button className="btn" style={{ width: '100%' }}>{t('ലോഗൗട്ട്', 'Sign out')}</button></form>}
   </>);

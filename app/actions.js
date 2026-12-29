@@ -7,6 +7,7 @@ import { hashPass, checkPass, setSession, session, clearSession, adminPassOk } f
 import { getProduct, commission } from '../lib/data';
 import { customer, addresses } from '../lib/customer';
 import { clientId } from '../lib/google';
+import { notify, unsubscribe } from '../lib/push';
 import { TYPES, MAX_ADDRESSES } from '../lib/address';
 import { CATS, DISTRICTS, FOOD, clean, int, phone, youtubeId, json } from '../lib/util';
 
@@ -21,7 +22,9 @@ export async function register(f) {
   const r = await q(`insert into sellers(name,shop,phone,pass,district,place,fssai,gst,story) values($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict(phone) do nothing returning id`,
     [name, shop, ph, hashPass(pass), district, place, clean(f.get('fssai'), 20), clean(f.get('gst'), 20), clean(f.get('story'), 600)]);
   if (!r.length) back('/seller', 'exists');
-  await setSession('seller', r[0].id); redirect('/seller');
+  await setSession('seller', r[0].id);
+  await notify('admin', 1, { title: 'പുതിയ സെല്ലർ രജിസ്ട്രേഷൻ', body: `${shop} · ${place}, ${district}`, url: '/admin', tag: 'seller' + r[0].id });
+  redirect('/seller');
 }
 export async function login(f) {
   if (!hasDb) back('/seller', 'nodb');
@@ -29,7 +32,7 @@ export async function login(f) {
   if (!s || !checkPass(String(f.get('pass') || '').slice(0, 100), s.pass)) { await new Promise((r) => setTimeout(r, 800)); back('/seller', 'login'); }
   await setSession('seller', s.id); redirect('/seller');
 }
-export async function logout() { await clearSession('seller'); redirect('/seller'); }
+export async function logout() { await unsubscribe('seller'); await clearSession('seller'); redirect('/seller'); }
 
 export async function addProduct(f) {
   const sid = await need('seller', '/seller');
@@ -69,7 +72,11 @@ export async function ship(f) {
   const sid = await need('seller', '/seller');
   const courier = clean(f.get('courier'), 60), tracking = clean(f.get('tracking'), 60);
   if (!courier || !tracking) back('/seller', 'bad');
-  await q(`update orders set courier=$1, tracking=$2, status='shipped' where id=$3 and seller_id=$4 and status in ('new','shipped')`, [courier, tracking, int(f.get('id'), 1, 2e9), sid]);
+  const [o] = await q(`update orders set courier=$1, tracking=$2, status='shipped' where id=$3 and seller_id=$4 and status in ('new','shipped') returning code, customer_id, product_id`, [courier, tracking, int(f.get('id'), 1, 2e9), sid]);
+  if (o?.customer_id) {
+    const [p] = await q('select name from products where id=$1', [o.product_id]);
+    await notify('cust', o.customer_id, { title: 'താങ്കളുടെ ഓർഡർ അയച്ചു 🚚', body: `${p.name}\n${courier}: ${tracking}`, url: '/account/orders', tag: o.code });
+  }
   back('/seller', 'saved');
 }
 
@@ -117,7 +124,7 @@ export async function delAddress(f) {
   if (me) await q('delete from addresses where id=$1 and customer_id=$2', [int(f.get('id'), 1, 2e9), me.id]);
   revalidatePath('/account/addresses');
 }
-export async function custLogout() { await clearSession('cust'); redirect('/account'); }
+export async function custLogout() { await unsubscribe('cust'); await clearSession('cust'); redirect('/account'); }
 
 // prices are always recalculated here; nothing from the browser is trusted except product id and quantity
 export async function placeOrder(f) {
@@ -141,6 +148,7 @@ export async function placeOrder(f) {
     await q(`insert into orders(code,seller_id,product_id,qty,price,ship,commission,buyer,phone,address,pincode,unit,note,customer_id) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
       [code, p.seller_id, p.id, qty, v.price, p.ship, (v.price - v.amount) * qty, buyer, ph, address, pin, v.unit, note, me?.id ?? null]);
     codes.push(code);
+    await notify('seller', p.seller_id, { title: 'പുതിയ ഓർഡർ 🛍️', body: `${p.name} × ${qty} · ₹${v.price * qty + p.ship}`, url: '/seller', tag: code });
   }
   if (!codes.length) back('/cart', 'stock');
   if (me) await saveAddress(me.id, a);
