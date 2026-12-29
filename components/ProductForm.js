@@ -3,6 +3,7 @@ import { useState, useTransition } from 'react';
 import { report } from '../lib/report';
 import { UNITS, PACKS, BEST, VEG, ALLERGENS, STORE, PRES, DAYS, NUTRI } from '../lib/options';
 import { FOOD } from '../lib/util';
+import { FOOD_SLOTS, OTHER_SLOTS, requiredSlots } from '../lib/photoSlots';
 const shrink = (file) => new Promise((res, rej) => {
   const img = new Image(), url = URL.createObjectURL(file);
   img.onload = () => { const k = Math.min(1, 900 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.72)); };
@@ -34,7 +35,7 @@ function Size({ n, no, L, li, pct, need }) {
   </div>);
 }
 export default function ProductForm({ action, cats, pct, L, seller }) {
-  const [photos, setPhotos] = useState([]);
+  const [photos, setPhotos] = useState(Array(6).fill(''));
   const [desc, setDesc] = useState('');
   const [busy, start] = useTransition();
   const [fail, setFail] = useState('');
@@ -49,7 +50,6 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
   const [pres, setPres] = useState('');
   const [mto, setMto] = useState(false);
   const [days, setDays] = useState('');
-  const [label, setLabel] = useState('');
   const food = FOOD.includes(category), li = L.lang === 'en' ? 2 : 1;
   const flip = (set) => (k) => set((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]));
   // sent by hand so that a failure shows here, with everything typed still in place
@@ -57,19 +57,19 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     setFail('');
-    const missing = !photos.length ? L.needPhoto : food && !best ? L.needBest : food && !veg ? L.needVeg : food && !pres ? L.needPres : mto && !days ? L.needDays : '';
+    const missing = requiredSlots(food).some((i) => !photos[i]) ? (food ? L.needFoodPhoto : L.needPhoto) : food && !best ? L.needBest : food && !veg ? L.needVeg : food && !pres ? L.needPres : mto && !days ? L.needDays : '';
     setMiss(missing);
     if (missing) return;
     start(async () => {
       try { await action(fd); } catch (err) {
         if (String(err?.digest).startsWith('NEXT_REDIRECT')) throw err;
-        report('add product', err, `photos ${photos.length}, ${Math.round(photos.join('').length / 1024)} KB`);
+        report('add product', err, `photos ${photos.filter(Boolean).length}, ${Math.round(photos.join('').length / 1024)} KB`);
         setFail(String(err?.message || err).slice(0, 200));
       }
     });
   };
-  const pick = async (e) => { const out = []; for (const f of [...e.target.files].slice(0, 3)) { try { out.push(await shrink(f)); } catch {} } setPhotos(out); };
-  const pickLabel = async (e) => { const f = e.target.files[0]; try { setLabel(f ? await shrink(f) : ''); } catch { setLabel(''); } };
+  const setAt = (i, v) => setPhotos((l) => l.map((x, n) => (n === i ? v : x)));
+  const pick = (i) => async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { setAt(i, await shrink(f)); } catch {} };
   const speak = () => {
     const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) { alert(L.novoice); return; }
     const r = new R(); r.lang = 'ml-IN'; r.onresult = (e) => setDesc((d) => (d + ' ' + e.results[0][0].transcript).trim()); r.start();
@@ -78,8 +78,21 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
   return (<form onSubmit={send} className="sec">
     <h2>{L.title}</h2>
     {seller && <input type="hidden" name="seller" value={seller} />}
-    <label className="l">{L.photo}<input className="f" type="file" accept="image/*" multiple onChange={pick} /></label>
-    <div className="row" style={{ justifyContent: 'flex-start' }}>{photos.map((p, i) => <span key={i}><img src={p} alt="" style={{ width: 70, height: 70, objectFit: 'cover', borderRadius: 10 }} /><input type="hidden" name="photo" value={p} /></span>)}</div>
+    {head(`${L.photo} · ${food ? L.forFood : L.forOther}`)}
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>{(food ? FOOD_SLOTS : OTHER_SLOTS).map((o, i) => {
+      const need = requiredSlots(food).includes(i), title = `${i + 1}. ${o[li]}`;
+      return (<div key={i} style={{ position: 'relative', border: `2px dashed ${need ? 'var(--g)' : 'var(--ln)'}`, borderRadius: 14, overflow: 'hidden' }}>
+        <label style={{ minHeight: 150, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, padding: 8, textAlign: 'center', cursor: 'pointer' }}>
+          {photos[i] ? <img src={photos[i]} alt="" style={{ width: '100%', height: 100, objectFit: 'contain' }} /> : <span style={{ fontSize: 30 }}>{o[0]}</span>}
+          <b style={{ fontSize: 13 }}>{title}</b>
+          {!photos[i] && <span className="mut" style={{ fontSize: 11 }}>{o[li + 2]}</span>}
+          {need && !photos[i] && <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--g)' }}>{L.must}</span>}
+          <input type="file" accept="image/*" aria-label={title} onChange={pick(i)} style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }} />
+        </label>
+        {photos[i] && <><button type="button" aria-label={`${L.remove} ${title}`} onClick={() => setAt(i, '')} style={{ position: 'absolute', top: 4, right: 4, width: 32, height: 32, borderRadius: 16, border: '1px solid var(--ln)', background: '#fff', fontWeight: 800 }}>✕</button><input type="hidden" name={'photo' + i} value={photos[i]} /></>}
+      </div>);
+    })}</div>
+    <div className="note ok">{L.photoTip}</div>
     {F('name', L.name, { required: true })}
     <label className="l">{L.cat}<select className="f" name="category" value={category} onChange={(e) => setCategory(e.target.value)}>{cats.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
     <Size n="" no={1} L={L} li={li} pct={pct} need={food} />
@@ -91,9 +104,6 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
       <div className="mut">{L.ingHint}</div>
       {head(L.presQ)}<Chips list={PRES} i={li} values={[pres]} onTap={setPres} /><input type="hidden" name="pres" value={pres} />
     </>}
-    <label className="l">{L.labelPhoto}<input className="f" type="file" accept="image/*" onChange={pickLabel} /></label>
-    <div className="mut">{L.labelHint}</div>
-    {label && <div><img src={label} alt="" style={{ width: 70, height: 70, objectFit: 'cover', borderRadius: 10 }} /><input type="hidden" name="label" value={label} /></div>}
     {head(L.packQ)}<Chips list={PACKS} i={li} values={[pack]} onTap={setPack} /><input type="hidden" name="pack" value={pack} />
     {food && <>
       {head(L.bestQ)}<Chips list={BEST} i={li} values={[best]} onTap={setBest} /><input type="hidden" name="best" value={best} />

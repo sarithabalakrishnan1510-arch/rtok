@@ -30,7 +30,7 @@ export default function ProductView({ p, bg, art, children, L }) {
         <button type="button" className="heart" style={{ width: 44, height: 44, borderRadius: 22 }} aria-label={L.share} onClick={() => share(p.name)}><Icon d="share" c="#0C2413" s={22} /></button>
       </div>}
     </div>
-    {(thumbs.length > 1 || p.video) && <div className="row" style={{ justifyContent: 'center', padding: 10, background: '#fff' }}>
+    {(thumbs.length > 1 || p.video) && <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap', padding: 10, background: '#fff' }}>
       {thumbs.map((src, i) => <button key={src} type="button" onClick={() => setG(i)} className={'thumb' + (g === i ? ' on' : '')}><img src={src} alt="" /></button>)}
       {p.video && <button type="button" onClick={() => setG('v')} className={'thumb vt' + (g === 'v' ? ' on' : '')} aria-label="Video">▶</button>}
     </div>}
