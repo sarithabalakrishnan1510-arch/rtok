@@ -14,7 +14,7 @@ const head = (text) => <div style={{ fontSize: 14, fontWeight: 800 }}>{text}</di
 const two = { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 8, alignItems: 'end' };
 const three = { display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8 };
 const rowStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, width: '100%', minHeight: 50, padding: '10px 12px', border: '1.5px solid var(--ln)', borderRadius: 14, background: '#fff', textAlign: 'left' };
-const ICONS = { food: '🍪', sweet: '🍰', pickle: '🥭', grain: '🌾', masala: '🌶️', spice: '🌿', honey: '🍯', oil: '🥥', drink: '🥤', tea: '☕', fish: '🐟', dryfruit: '🥜', millet: '🥣', beauty: '🧴', clean: '🧽', craft: '🧺', home: '🏠', gift: '🎁', other: '➕' };
+const ICONS = { food: '🍪', sweet: '🍬', cake: '🎂', pickle: '🥭', grain: '🍚', flour: '🌾', masala: '🌶️', spice: '🌿', honey: '🍯', oil: '🥥', drink: '🥤', tea: '☕', fish: '🐟', dryfruit: '🥜', millet: '🥣', beauty: '🧴', clean: '🧽', craft: '🧺', home: '🏠', gift: '🎁', other: '➕' };
 const EMPTY = { step: 1, category: '', edible: '', photos: Array(6).fill(''), sizes: 1, pack: '', best: '', veg: '', pres: '', allergens: [], store: [], mto: false, days: '', v: { stock: '1' } };
 // tap to choose; `values` holds the chosen keys
 function Chips({ list, i, values, onTap }) {
