@@ -16,7 +16,7 @@ export async function Header({ title, back = '/', lang, children, cartLink }) {
       </div>
       {children}
     </header> : <header className="head home">
-      <div className="art"><a href="/"><img src={`/header-${lang === 'en' ? 'en' : 'ml'}.jpg`} width="1440" height="351" alt="RTOK - Real Taste of Kerala" /></a><LangToggle lang={lang} /></div>
+      <div className="art"><a href="/"><img src={`/header-${lang === 'en' ? 'en' : 'ml'}-2.jpg`} width="1440" height="351" alt="RTOK - Real Taste of Kerala" /></a><LangToggle lang={lang} /></div>
       {children}
     </header>}
     {!hasDb && <div className="note">{lang === 'en' ? 'Preview: sample items. Ordering and registration open after the database is connected.' : 'പ്രിവ്യൂ: സാമ്പിൾ ഉൽപ്പന്നങ്ങൾ. ഡാറ്റാബേസ് ബന്ധിപ്പിച്ചശേഷം ഓർഡറും രജിസ്ട്രേഷനും തുറക്കും.'}</div>}
