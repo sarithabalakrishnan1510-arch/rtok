@@ -6,6 +6,7 @@ import { session } from '../lib/auth';
 import { sellerId } from '../lib/seller';
 import { clean, phone, int } from '../lib/util';
 import { notify } from '../lib/push';
+import { refundOrder } from '../lib/pay';
 import { canReturn, photoData, REASONS } from '../lib/returns';
 
 const link = (code, ph, m) => `/return?code=${encodeURIComponent(code)}&phone=${ph}${m ? '&m=' + m : ''}`;
@@ -70,7 +71,8 @@ export async function adminReturn(f) {
   const to = String(f.get('to'));
   if (to === 'allow' && await move(id, 'asked,disputed,rejected', 'approved')) { await tellBuyer(r, 'റിട്ടേൺ അംഗീകരിച്ചു. 5 ദിവസത്തിനകം സാധനം തിരിച്ചയക്കൂ.'); await tellSeller(r, 'RTOK റിട്ടേൺ അനുവദിച്ചു.'); }
   if (to === 'reject' && await move(id, 'asked,disputed', 'rejected')) { await tellBuyer(r, 'റിട്ടേൺ അനുവദിച്ചില്ല.'); await tellSeller(r, 'RTOK റിട്ടേൺ നിരസിച്ചു.'); }
-  if (to === 'refunded' && r.want === 'money' && await move(id, 'received', 'refunded')) { await tellBuyer(r, 'പണം തിരികെ നൽകി.'); await tellSeller(r, 'റിട്ടേൺ പൂർത്തിയായി. ഈ ഓർഡറിന് കമ്മീഷൻ ഇല്ല.'); }
+  if (to === 'refunded' && r.want === 'money' && r.status === 'received' && !(await refundOrder(id)) && (await q(`select 1 from orders where id=$1 and pay_id<>'' and refund_id in ('', 'pending')`, [id])).length) redirect('/admin?tab=orders&f=returns&m=norefund');
+  if (to === 'refunded' && r.want === 'money' && await move(id, 'received', 'refunded')) { await tellBuyer(r, 'പണം തിരികെ അയച്ചു. 5-7 ദിവസത്തിനകം അക്കൗണ്ടിൽ എത്തും.'); await tellSeller(r, 'റിട്ടേൺ പൂർത്തിയായി. പണം കസ്റ്റമർക്ക് തിരികെ അയച്ചു.'); }
   if (to === 'replaced' && r.want === 'piece' && await move(id, 'received', 'replaced')) await tellBuyer(r, 'പുതിയ സാധനം അയച്ചു.');
   revalidatePath('/admin');
   redirect('/admin?tab=orders&f=returns');

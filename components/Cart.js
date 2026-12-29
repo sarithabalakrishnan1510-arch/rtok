@@ -1,9 +1,15 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { startPayment, confirmPayment } from '../app/payActions';
 import AddrFields from './AddrFields';
-export default function Cart({ action, L, saved, A, needLogin, google }) {
+const loadRazorpay = () => new Promise((res, rej) => {
+  if (window.Razorpay) return res();
+  const s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.onload = res; s.onerror = rej; document.body.appendChild(s);
+});
+export default function Cart({ online, test, L, saved, A, needLogin, google }) {
   const [items, setItems] = useState(null);
-  const [pay, setPay] = useState('cod');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
   const [addr, setAddr] = useState(saved.length > 0);
   const [sel, setSel] = useState(0);
   const [edit, setEdit] = useState(false);
@@ -18,7 +24,28 @@ export default function Cart({ action, L, saved, A, needLogin, google }) {
   const same = (a, b) => a.id === b.id && a.size === b.size;
   const qty = (i, d) => save(i.qty + d < 1 ? items.filter((x) => !same(x, i)) : items.map((x) => same(x, i) ? { ...x, qty: Math.min(20, x.qty + d) } : x));
   const goods = items.reduce((s, i) => s + i.price * i.qty, 0), mrp = items.reduce((s, i) => s + Math.max(i.mrp || 0, i.price) * i.qty, 0), dl = items.reduce((s, i) => s + i.ship, 0);
-  return (<form action={action} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+  const fail = (k) => { setErr(L.errors[k] || L.errors.gateway); setBusy(false); };
+  const payNow = async (e) => {
+    e.preventDefault();
+    if (needLogin || !addr) return openAddr();
+    const fd = new FormData(e.currentTarget);
+    setBusy(true); setErr('');
+    try {
+      const r = await startPayment(fd);
+      if (r.error) return fail(r.error);
+      await loadRazorpay();
+      new window.Razorpay({ key: r.key, order_id: r.orderId, amount: r.amount, currency: 'INR', name: 'RTOK', description: 'Real Taste of Kerala', image: '/icon-192.png',
+        prefill: { name: r.name, contact: r.contact, email: r.email }, theme: { color: '#06431A' }, modal: { ondismiss: () => setBusy(false) },
+        handler: async (x) => {
+          try {
+            const done = await confirmPayment(x.razorpay_order_id, x.razorpay_payment_id, x.razorpay_signature);
+            if (done.error) return fail('later');
+            localStorage.removeItem('rtokCart'); window.location.href = '/track?placed=' + done.codes.join(',');
+          } catch { fail('later'); }
+        } }).open();
+    } catch { fail('gateway'); }
+  };
+  return (<form onSubmit={payNow} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
     <input type="hidden" name="items" value={JSON.stringify(items.map(({ id, size, qty }) => ({ id, size, qty })))} />
     <div className="steps">{L.steps.map((s, i) => <span key={s} className={i === 0 || (i === 1 && addr) ? 'on' : ''}>{i + 1} {s}</span>)}</div>
     <div className="stack">
@@ -37,16 +64,16 @@ export default function Cart({ action, L, saved, A, needLogin, google }) {
         </>}
       </div>
       <div className="sec"><h2>{L.ph}</h2>
-        <input type="hidden" name="pay" value={pay} />
-        <button type="button" className={'payopt' + (pay === 'cod' ? ' on' : '')} onClick={() => setPay('cod')}>{pay === 'cod' ? '◉' : '○'} {L.cod}</button>
-        <button type="button" className="payopt" disabled>○ {L.online}</button>
+        {online ? <div className="payopt on">◉ {L.online}</div> : <div className="note">{L.soon}</div>}
+        {test && <div className="note">{L.test}</div>}
+        {err && <div className="note err">{err}</div>}
       </div>
       <div className="sec"><h2>{L.sum}</h2>
         <div className="row"><span>{L.mrp}</span><span>₹{mrp}</span></div><div className="row"><span>{L.disc}</span><span>−₹{mrp - goods}</span></div><div className="row"><span>{L.dl}</span><span>₹{dl}</span></div>
         <div className="row" style={{ borderTop: '1px solid var(--ln)', paddingTop: 8, fontWeight: 800 }}><span>{L.total}</span><span>₹{goods + dl}</span></div></div>
     </div>
     <div className="foot buybar row" style={{ marginTop: 'auto' }}><span className="price" style={{ fontSize: 22 }}>₹{goods + dl}</span>
-      <button className="btn y" style={{ padding: '0 34px' }} onClick={(e) => { if (needLogin || !addr) { e.preventDefault(); openAddr(); } }}>{L.order}</button></div>
+      <button className="btn y" style={{ padding: '0 34px' }} disabled={!online || busy}>{busy ? '…' : L.order}</button></div>
     {ask && <div className="dim" onClick={() => setAsk(false)}><div className="sheet" role="dialog" aria-label={L.loginTitle} onClick={(e) => e.stopPropagation()}>
       <u /><h3>{L.loginTitle}</h3><p>{L.loginWhy}</p>{google}<p className="s">{L.agree}</p><button type="button" className="later" onClick={() => setAsk(false)}>{L.later}</button></div></div>}
   </form>);

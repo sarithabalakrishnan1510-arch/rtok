@@ -3,6 +3,7 @@ import { commission } from '../../lib/data';
 import { allCats } from '../../lib/cats';
 import { sellPrice, clean } from '../../lib/util';
 import { today, week, monthOf, notRefunded } from '../../lib/stats';
+import { get, held, ready, notGone, nextFriday } from '../../lib/payout';
 import { Top, Kpi, Li, Chips, Steps, DNav, rs } from '../../components/dash';
 import ShareShop from '../../components/ShareShop';
 import ProductForm from '../../components/ProductForm';
@@ -24,7 +25,9 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
   const NAV = [['home', '🏠', t('ഹോം', 'Home')], ['orders', '🧾', t('ഓർഡർ', 'Orders')], ['products', '📦', t('ഉൽപ്പന്നം', 'Products')], ['money', '💰', t('പണം', 'Money')], ['shop', '⭐', t('എൻ്റെ കട', 'My shop')]];
   const shell = (title, sub, children) => (<div className="dash"><Top title={title} sub={sub} lang={lang} help={[HELP, '📞', t('RTOK-നെ വിളിക്കൂ', 'Call RTOK')]} /><div className="dwrap"><Msg m={sp.m} t={t} />
     {s.status === 'blocked' && <div className="dc note err">{t('താങ്കളുടെ കട തടഞ്ഞിരിക്കുന്നു. RTOK-നെ ബന്ധപ്പെടൂ: metromium@gmail.com', 'Your shop is blocked. Contact RTOK: metromium@gmail.com')}</div>}{children}</div><DNav base="/seller" on={tab} items={NAV} /></div>);
-  const [dueRow] = await q(`select coalesce(sum(commission),0)::int v from orders o where seller_id=$1 and status='delivered' and not paid and ${notRefunded}`, [s.id]);
+  const [dueRow] = await q(`select coalesce(sum(${get}),0)::int v from orders o where o.seller_id=$1 and ${ready}`, [s.id]);
+  const [bank] = await q('select acc_no from seller_kyc where seller_id=$1', [s.id]);
+  const acc = bank?.acc_no ? t(`അക്കൗണ്ട് …${bank.acc_no.slice(-4)}`, `Account ending ${bank.acc_no.slice(-4)}`) : t('ബാങ്ക് വിവരം ഇല്ല', 'No bank details');
   const lowStock = `select id, name, stock from products where seller_id=$1 and status='live' and not hidden and not made_to_order and stock<=3 order by stock`;
 
   if (tab === 'home') {
@@ -40,7 +43,7 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
       low.length && ['⚠', t(`${low[0].name}: ${low[0].stock} എണ്ണം മാത്രം`, `${low[0].name}: only ${low[0].stock} left`), t('സ്റ്റോക്ക് ചേർക്കൂ', 'Add stock'), '/seller?tab=products&f=low', t('ചേർക്കൂ', 'Add')],
       rv.n && ['⭐', t(`${rv.n} പുതിയ റിവ്യൂ`, `${rv.n} new review(s)`), t('നന്ദി പറയൂ', 'Say thank you'), '/seller?tab=shop', t('മറുപടി', 'Reply')]].filter(Boolean);
     return shell(s.shop, s.holiday ? t('ഹോളിഡേ മോഡ്: കട അടച്ചിരിക്കുന്നു', 'Holiday mode: shop is paused') : t('താങ്കളുടെ കട തുറന്നിരിക്കുന്നു', 'Your shop is open'), <>
-      <div className="g2"><Kpi hero label={t('ഇന്നത്തെ വിൽപ്പന', "Today's sales")} value={rs(td.v)} sub={t(`${td.n} ഓർഡർ`, `${td.n} orders`)} /><Kpi hero label={t('RTOK-ന് നൽകാനുള്ള കമ്മീഷൻ', 'Commission to pay RTOK')} value={rs(dueRow.v)} sub={t('എത്തിയ ഓർഡറുകൾ', 'delivered orders')} /></div>
+      <div className="g2"><Kpi hero label={t('ഇന്നത്തെ വിൽപ്പന', "Today's sales")} value={rs(td.v)} sub={t(`${td.n} ഓർഡർ`, `${td.n} orders`)} /><Kpi hero label={t(`ബാങ്കിൽ വരാനുള്ളത് (${nextFriday(lang)})`, `Coming to bank, ${nextFriday(lang)}`)} value={rs(dueRow.v)} sub={acc} /></div>
       <div className="dh">{t('ഇപ്പോൾ ചെയ്യേണ്ടത്', 'Do this now')}</div>
       <div className="dc">{todo.length ? todo.map(([i, a, b, href, btn]) => <Li key={btn + href} icon={i} title={a} sub={b}><a className="go" href={href}>{btn}</a></Li>) : <div className="dk">{t('ഇപ്പോൾ ഒന്നുമില്ല ✓', 'Nothing right now ✓')}</div>}</div>
       <div className="g2">{s.status === 'live' && <a className="dc dbig" href="/seller?tab=products&add=1"><i>➕</i>{t('ഉൽപ്പന്നം ചേർക്കൂ', 'Add product')}</a>}<a className="dc dbig" href="/seller?tab=products"><i>🏷️</i>{t('ഓഫർ ഇടൂ', 'Make an offer')}</a>
@@ -62,14 +65,14 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
         <Li icon="↩️" title={r.name} sub={`${r.code} · ${r.buyer} · ${rs(r.price * r.qty + r.ship)}`}><span className={'st ' + cls}>{label}</span></Li>
         <div className="addr">{t('കാരണം', 'Reason')}: {t(...REASONS[r.reason])}{r.note && <>. “{r.note}”</>}<br />{t('കസ്റ്റമർ ചോദിക്കുന്നത്', 'Customer wants')}: {r.want === 'piece' ? t('പുതിയത്', 'a new piece') : t('പണം തിരികെ', 'money back')}{r.tracking && <><br />{r.courier}: {r.tracking}</>}</div>
         <div className="pics">{Array.from({ length: r.pics }, (_, i) => <a key={i} href={`/return-photo/${r.order_id}/${i}`} target="_blank" rel="noreferrer"><img src={`/return-photo/${r.order_id}/${i}`} alt="" /></a>)}</div>
-        {!closed(r) && <div className="pct">{t('ഈ ഓർഡറിൻ്റെ കമ്മീഷൻ', 'Commission on this order')} {rs(r.commission)}<b style={{ color: '#A12F14' }}>{t('തടഞ്ഞുവെച്ചു', 'ON HOLD')}</b></div>}
+        {!closed(r) && <div className="pct">{t('ഈ ഓർഡറിലെ താങ്കളുടെ തുക', 'Your amount for this order')} {rs(r.price * r.qty + r.ship - r.commission)}<b style={{ color: '#A12F14' }}>{t('തടഞ്ഞുവെച്ചു', 'ON HOLD')}</b></div>}
         {r.status !== 'rejected' && <Steps at={stepAt(r.status)} labels={stepLabels(t, r.want)} />}
         {r.status === 'asked' && <><form action={sellerReturn} className="dacts"><To v="accept" id={r.order_id} /><button className="go">{t('റിട്ടേൺ സമ്മതിക്കുന്നു', 'Accept return')}</button></form>
           <details className="fold"><summary className="dacts"><span className="ol">{t('ഞാൻ സമ്മതിക്കുന്നില്ല', 'I do not agree')}</span></summary><form action={sellerReturn}><To v="disagree" id={r.order_id} /><textarea className="f" name="note" required maxLength={400} rows={2} placeholder={t('കാരണം എഴുതൂ', 'Say why')} /><PhotoPick max={1} label={t('ഫോട്ടോ', 'Photo')} /><button className="go" style={{ width: '100%', marginTop: 8 }}>{t('RTOK-ന് അയക്കൂ', 'Send to RTOK')}</button></form></details>
           <div className="dk" style={{ marginTop: 8 }}>{t('2 ദിവസത്തിൽ മറുപടി ഇല്ലെങ്കിൽ RTOK തീരുമാനിക്കും.', 'No reply in 2 days: RTOK decides.')}</div></>}
         {r.status === 'sent' && <form action={sellerReturn} className="dacts"><To v="received" id={r.order_id} /><button className="go">{t('സാധനം കിട്ടി', 'Received')}</button></form>}
         {r.status === 'received' && (r.want === 'piece' ? <form action={sellerReturn} className="dacts"><To v="replaced" id={r.order_id} /><button className="go">{t('പുതിയത് അയച്ചു', 'New piece sent')}</button></form>
-          : <div className="addr">{t(`കസ്റ്റമർക്ക് ${rs(r.price * r.qty + r.ship)} തിരികെ നൽകൂ. നൽകിയാൽ RTOK ഉറപ്പാക്കും.`, `Return ${rs(r.price * r.qty + r.ship)} to the customer. RTOK will confirm it.`)}</div>)}
+          : <div className="addr">{t(`RTOK ${rs(r.price * r.qty + r.ship)} കസ്റ്റമർക്ക് തിരികെ അയക്കും.`, `RTOK will send ${rs(r.price * r.qty + r.ship)} back to the customer.`)}</div>)}
       </div>); };
       const groups = [['new', t('പുതിയത്', 'New'), rets.filter(isNew)], ['progress', t('നടക്കുന്നത്', 'In progress'), rets.filter((r) => !isNew(r) && !closed(r))], ['closed', t('കഴിഞ്ഞത്', 'Closed'), rets.filter(closed)]];
       return shell(t('റിട്ടേൺ', 'Returns'), t('ഭക്ഷണ സാധനങ്ങൾക്ക് റിട്ടേൺ ഇല്ല', 'Food items cannot be returned'), <>{chips('ret')}
@@ -83,7 +86,7 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
       {chips(st)}
       {!rows.length && <div className="dc dk">{t('ഇവിടെ ഓർഡർ ഇല്ല.', 'No orders here.')}</div>}
       {rows.map((o) => { const at = o.status === 'delivered' ? 4 : o.status === 'shipped' ? 3 : o.packed ? 2 : 0; return (<div key={o.id} className="dc">
-        <div className="li">{o.photos ? <img className="dthumb" src={`/img/${o.product_id}/0`} alt="" /> : <div className="av">📦</div>}<div className="x"><b>{o.name} {o.unit} × {o.qty}</b><span className="m">{o.code} · {rs(o.price * o.qty + o.ship)} · {t('ക്യാഷ് ഓൺ ഡെലിവറി', 'Cash on delivery')}</span></div>
+        <div className="li">{o.photos ? <img className="dthumb" src={`/img/${o.product_id}/0`} alt="" /> : <div className="av">📦</div>}<div className="x"><b>{o.name} {o.unit} × {o.qty}</b><span className="m">{o.code} · {rs(o.price * o.qty + o.ship)} · {o.pay_id ? t('ഓൺലൈനായി പണം കിട്ടി', 'Paid online') : ''}</span></div>
           <span className={'st ' + (o.status === 'cancelled' ? 'no' : at ? 'ok2' : 'w')}>{o.status === 'cancelled' ? t('റദ്ദാക്കി', 'Cancelled') : labels[at === 0 ? 0 : at === 2 ? 1 : at === 3 ? 2 : 3]}</span></div>
         {o.status !== 'cancelled' && <Steps at={at} labels={labels} />}
         <div className="addr">{o.buyer}, {o.address} - {o.pincode}, 📞 <a href={`tel:+91${o.phone}`}>{o.phone}</a>{o.note && <><br />🎁 {o.note}</>}{o.complaint && <><br /><b>⚠ {o.complaint}</b></>}</div>
@@ -117,16 +120,15 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
   }
 
   if (tab === 'money') {
-    const get = `price*qty+ship-commission`;
-    const [m] = await q(`select coalesce(sum(${get}) filter (where status='delivered' and ${monthOf('coalesce(delivered_at,created)')} and ${notRefunded}),0)::int as month,
-      coalesce(sum(${get}) filter (where status in ('new','shipped')),0)::int waiting from orders o where seller_id=$1`, [s.id]);
-    const [last] = await q(`select * from orders o where seller_id=$1 and status='delivered' and ${notRefunded} order by coalesce(delivered_at,created) desc limit 1`, [s.id]);
-    const hist = await q(`select to_char(coalesce(paid_at,created) at time zone 'Asia/Kolkata','DD Mon') d, sum(commission)::int v, count(*)::int n, max(coalesce(paid_at,created)) m from orders where seller_id=$1 and paid group by d order by m desc limit 20`, [s.id]);
-    return shell(t('എൻ്റെ പണം', 'My money'), t('ക്യാഷ് ഓൺ ഡെലിവറി ഓർഡറുകൾ', 'Cash on delivery orders'), <>
-      <div className="dc hero" style={{ textAlign: 'center' }}><div className="dk">{t('ഈ മാസം താങ്കൾക്ക് കിട്ടിയത്', 'You earned this month')}</div><div className="dv" style={{ fontSize: 32 }}>{rs(m.month)}</div><div className="ds">{t('കമ്മീഷൻ കുറച്ച്', 'after commission')}</div></div>
-      <div className="g2"><Kpi label={t('വരാനുള്ളത്', 'Waiting')} value={rs(m.waiting)} sub={t('ഇതുവരെ എത്താത്തത്', 'not yet delivered')} /><Kpi label={t('കമ്മീഷൻ നൽകാനുള്ളത്', 'Commission to pay')} value={rs(dueRow.v)} sub="RTOK" /></div>
+    const [m] = await q(`select coalesce(sum(${get}) filter (where o.status='delivered' and ${monthOf('coalesce(o.delivered_at,o.created)')} and ${notRefunded} and ${notGone}),0)::int as month,
+      coalesce(sum(${get}) filter (where not o.paid and o.pay_id<>'' and o.status<>'cancelled' and ${notGone} and not (${ready})),0)::int as waiting from orders o where o.seller_id=$1`, [s.id]);
+    const [last] = await q(`select * from orders o where o.seller_id=$1 and o.status='delivered' and ${notRefunded} and ${notGone} order by coalesce(o.delivered_at,o.created) desc limit 1`, [s.id]);
+    const hist = await q(`select to_char(o.paid_at at time zone 'Asia/Kolkata','DD Mon') d, to_char(o.paid_at at time zone 'Asia/Kolkata','YYYY-MM-DD') as day, sum(${get})::int v, count(*)::int n, max(o.paid_at) m from orders o where o.seller_id=$1 and o.paid and o.pay_id<>'' group by d, day order by m desc limit 20`, [s.id]);
+    return shell(t('എൻ്റെ പണം', 'My money'), t('എല്ലാ വെള്ളിയാഴ്ചയും ബാങ്കിലേക്ക്', 'Paid to your bank on Fridays'), <>
+      <div className="dc hero" style={{ textAlign: 'center' }}><div className="dk">{t(`${nextFriday(lang)} വെള്ളിയാഴ്ച ബാങ്കിൽ വരും`, `Coming to your bank on Friday, ${nextFriday(lang)}`)}</div><div className="dv" style={{ fontSize: 32 }}>{rs(dueRow.v)}</div><div className="ds">{acc}</div></div>
+      <div className="g2"><Kpi label={t('ഈ മാസം', 'This month')} value={rs(m.month)} sub={t('താങ്കൾ നേടി', 'you earned')} /><Kpi label={t('കാത്തിരിക്കുന്നത്', 'Waiting')} value={rs(m.waiting)} sub={t('എത്താനുണ്ട് / റിട്ടേൺ ദിവസം', 'not delivered / return days')} /></div>
       {last && <><div className="dh">{t('ഒരു ഓർഡർ, വ്യക്തമായി', 'One order, clearly')}</div><div className="dc"><div className="sum"><span>{t('കസ്റ്റമർ നൽകിയത്', 'Customer paid')} ({last.code})</span><b>{rs(last.price * last.qty + last.ship)}</b></div><div className="sum"><span>{t('അതിൽ ഷിപ്പിംഗ് (താങ്കൾക്ക്)', 'Includes shipping (yours)')}</span><b>{rs(last.ship)}</b></div><div className="sum"><span>{t('RTOK കമ്മീഷൻ', 'RTOK commission')}</span><b style={{ color: '#A12F14' }}>− {rs(last.commission)}</b></div><div className="sum t"><span>{t('താങ്കൾക്ക്', 'You get')}</span><b>{rs(last.price * last.qty + last.ship - last.commission)}</b></div></div></>}
-      <div className="dh">{t('നൽകിയ കമ്മീഷൻ', 'Commission paid')}</div><div className="dc">{hist.length ? hist.map((x, i) => <Li key={i} icon="✓" title={rs(x.v)} sub={`${x.d} · ${x.n} ${t('ഓർഡർ', 'orders')}`} />) : <div className="dk">{t('ഇതുവരെ ഇല്ല.', 'None yet.')}</div>}</div></>);
+      <div className="dh">{t('താങ്കൾക്ക് അയച്ചത്', 'Paid to you')}</div><div className="dc">{hist.length ? hist.map((x) => <Li key={x.day} icon="✓" title={rs(x.v)} sub={`${x.d} · ${x.n} ${t('ഓർഡർ', 'orders')}`}><a className="ol" href={`/seller/bill/${x.day}`}>{t('ബിൽ', 'Bill')}</a></Li>) : <div className="dk">{t('ഇതുവരെ ഇല്ല.', 'None yet.')}</div>}</div></>);
   }
 
   // my shop

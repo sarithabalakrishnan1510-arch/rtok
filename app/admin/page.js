@@ -7,6 +7,9 @@ import { SELLS, json, clean, sellPrice } from '../../lib/util';
 import { week, today, notRefunded, monthOf } from '../../lib/stats';
 import { adminReturn } from '../returnActions';
 import { REASONS, badge, stepAt, stepLabels } from '../../lib/returns';
+import ConfirmButton from '../../components/ConfirmButton';
+import { dueBySeller, nextFriday, held, get, notGone, ready } from '../../lib/payout';
+import { onlineOn, testMode } from '../../lib/pay';
 import { Header } from '../../components/ui';
 import Notify from '../../components/Notify';
 import { notifyText } from '../../lib/notifyText';
@@ -56,7 +59,7 @@ export default async function Admin({ searchParams }) {
   const pct = await commission();
   const n = (await q(`select (select count(*)::int from sellers where status='pending') sp, (select count(*)::int from sellers) sa,
     (select count(*)::int from products where status='pending') pp, (select count(*)::int from products) pa,
-    (select count(*)::int from orders where complaint<>'' and status<>'cancelled') cm,
+    (select count(*)::int from orders where complaint<>'' and not complaint_done and status<>'cancelled') cm,
     (select count(*)::int from orders where status='new' and created < now() - interval '2 days') late,
     (select count(*)::int from returns where status in ('disputed','received') or (status='asked' and created < now() - interval '2 days')) ret`))[0];
   const NAV = [['home', '🏠', t('ഹോം', 'Home')], ['sellers', '👥', t('സെല്ലർ', 'Sellers')], ['products', '📦', t('ഉൽപ്പന്നം', 'Products')], ['orders', '🧾', t('ഓർഡർ', 'Orders')], ['payments', '💰', t('പേയ്മെൻ്റ്', 'Payments')]];
@@ -85,7 +88,7 @@ export default async function Admin({ searchParams }) {
     const counts = Object.fromEntries((await q('select status, count(*)::int c from sellers group by status')).map((x) => [x.status, x.c]));
     const sellers = await q(`select s.*, (select count(*)::int from products p where p.seller_id=s.id) np,
       coalesce((select sum(price*qty+ship) from orders o where o.seller_id=s.id and o.status='delivered'),0)::int sales,
-      coalesce((select sum(commission) from orders o where o.seller_id=s.id and o.status='delivered' and not o.paid and ${notRefunded}),0)::int due
+      coalesce((select sum(${get}) from orders o where o.seller_id=s.id and ${ready}),0)::int due
       from sellers s where ($1='' or s.status=$1) and ($2='' or s.shop ilike $3 or s.name ilike $3 or s.phone like $3) order by (status='pending') desc, created desc limit 100`, [['pending', 'live', 'blocked', 'rejected'].includes(f) ? f : '', s, like]);
     const kycs = Object.fromEntries((await q(`select k.*, c.email from seller_kyc k join sellers s on s.id=k.seller_id left join customers c on c.id=s.customer_id`)).map((k) => [k.seller_id, k]));
     const docs = await q('select seller_id, kind from seller_docs');
@@ -99,7 +102,7 @@ export default async function Admin({ searchParams }) {
       {sellers.map((x) => (<div key={x.id} className="dc">
         <Li icon={x.shop.charAt(0).toUpperCase()} title={x.shop} sub={`${x.name} · ${x.district} · ${x.np} ${t('ഉൽപ്പന്നം', 'products')}`}><span className={'st ' + TAG[x.status]?.[0]}>{TAG[x.status]?.[1]}</span></Li>
         {x.status === 'live' && <><form action={adminSet} className="pct"><input type="hidden" name="kind" value="sellerpct" /><input type="hidden" name="id" value={x.id} /><span>{t('ഈ സെല്ലറുടെ കമ്മീഷൻ %', 'Commission % for this seller')}</span><span className="row" style={{ gap: 6 }}><input name="to" defaultValue={x.pct ?? ''} placeholder={String(pct)} inputMode="numeric" aria-label="Commission" /><button className="go">✓</button></span></form>
-          <div className="pct"><span>{t('വിൽപ്പന', 'Sales')} {rs(x.sales)} · {t('കിട്ടാനുള്ളത്', 'due')}</span><b style={{ color: '#A12F14' }}>{rs(x.due)}</b></div></>}
+          <div className="pct"><span>{t('വിൽപ്പന', 'Sales')} {rs(x.sales)} · {t('നൽകാനുള്ളത്', 'to pay')}</span><b style={{ color: '#A12F14' }}>{rs(x.due)}</b></div></>}
         {x.status === 'rejected' && <div className="addr">{t('തള്ളിയ കാരണം', 'Rejected because')}: {x.reason}</div>}
         {x.status === 'pending' && <details className="fold"><summary className="dacts"><span className="go">{t('പരിശോധിച്ച് അംഗീകരിക്കൂ', 'Check & approve')}</span></summary><Check s={x} k={kycs[x.id]} has={docs.filter((d) => d.seller_id === x.id).map((d) => d.kind)} t={t} /></details>}
         {kycs[x.id]?.other_cat && !extra.some((c) => c[1] === kycs[x.id].other_cat) && <form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 10 }}><input type="hidden" name="kind" value="category" /><input type="hidden" name="id" value={x.id} />
@@ -129,7 +132,7 @@ export default async function Admin({ searchParams }) {
   if (tab === 'orders') {
     const counts = Object.fromEntries((await q('select status, count(*)::int c from orders group by status')).map((x) => [x.status, x.c]));
     const st = ['new', 'shipped', 'delivered', 'cancelled', 'complaint', 'late', 'returns'].includes(f) ? f : 'new';
-    const W = { complaint: `o.complaint<>''`, late: `o.status='new' and o.created < now() - interval '2 days'`, returns: 'false' }[st] || `o.status='${st}'`;
+    const W = { complaint: `o.complaint<>'' and not o.complaint_done and o.status<>'cancelled'`, late: `o.status='new' and o.created < now() - interval '2 days'`, returns: 'false' }[st] || `o.status='${st}'`;
     const rets = await q(`select r.*, o.code, o.buyer, o.phone, o.price, o.qty, o.ship, p.name, s.shop, s.phone sphone, (select count(*)::int from return_photos h where h.order_id=r.order_id and h.n<10) pics, (select count(*)::int from return_photos h where h.order_id=r.order_id and h.n=10) spic
       from returns r join orders o on o.id=r.order_id join products p on p.id=o.product_id join sellers s on s.id=o.seller_id order by r.updated desc limit 200`);
     const closed = (r) => ['refunded', 'replaced', 'rejected'].includes(r.status), decide = (r) => r.status === 'disputed' || (r.status === 'asked' && Date.now() - new Date(r.created) > 2 * 864e5);
@@ -144,7 +147,8 @@ export default async function Admin({ searchParams }) {
         <div className="dacts">
           {['asked', 'disputed'].includes(r.status) && <><Ret id={r.order_id} v="allow" cls="go" label={t('റിട്ടേൺ അനുവദിക്കൂ', 'Allow return')} /><Ret id={r.order_id} v="reject" label={t('നിരസിക്കൂ', 'Reject')} /></>}
           {r.status === 'rejected' && <Ret id={r.order_id} v="allow" label={t('വീണ്ടും അനുവദിക്കൂ', 'Allow after all')} />}
-          {r.status === 'received' && <Ret id={r.order_id} v={r.want === 'piece' ? 'replaced' : 'refunded'} cls="go" label={r.want === 'piece' ? t('പുതിയത് അയച്ചു', 'New piece sent') : t(`${rs(r.price * r.qty + r.ship)} തിരികെ നൽകി`, 'Mark refunded')} />}
+          {r.status === 'received' && r.want === 'money' && <form action={adminReturn}><input type="hidden" name="id" value={r.order_id} /><input type="hidden" name="to" value="refunded" /><ConfirmButton className="go" ask={t(`${rs(r.price * r.qty + r.ship)} തിരികെ അയക്കട്ടേ?`, `Send ${rs(r.price * r.qty + r.ship)} back to the buyer?`)} label={t(`${rs(r.price * r.qty + r.ship)} റീഫണ്ട്`, `Refund ${rs(r.price * r.qty + r.ship)}`)} /></form>}
+          {r.status === 'received' && r.want === 'piece' && <Ret id={r.order_id} v={r.want === 'piece' ? 'replaced' : 'refunded'} cls="go" label={r.want === 'piece' ? t('പുതിയത് അയച്ചു', 'New piece sent') : t(`${rs(r.price * r.qty + r.ship)} തിരികെ നൽകി`, 'Mark refunded')} />}
         </div>
         {!closed(r) && <div className="dacts"><a className="ol" href={`tel:+91${r.phone}`}>📞 {t('കസ്റ്റമർ', 'Call customer')}</a><a className="ol" href={`tel:+91${r.sphone}`}>📞 {t('സെല്ലർ', 'Call seller')}</a></div>}
       </div>); };
@@ -164,21 +168,30 @@ export default async function Admin({ searchParams }) {
         <div className="addr">{o.buyer} · {o.phone} · {t('കമ്മീഷൻ', 'commission')} ₹{o.commission}{o.tracking && <><br />{o.courier}: {o.tracking}</>}{o.complaint && <><br />⚠ {o.complaint}</>}</div>
         <div className="dacts">{['new', 'shipped'].includes(o.status) && <Act kind="order" id={o.id} to="delivered" cls="go" label={t('എത്തി', 'Delivered')} />}
           <a className="ol" target="_blank" rel="noreferrer" href={wa(o.sphone, 'RTOK: ' + o.code + ' https://rtok.vercel.app/seller')}>{t('സെല്ലറെ WhatsApp', 'WhatsApp seller')}</a>
-          {['new', 'shipped'].includes(o.status) && <Act kind="order" id={o.id} to="cancelled" label={t('റദ്ദാക്കുക', 'Cancel')} />}</div></div>))}</>);
+          {['new', 'shipped'].includes(o.status) && <form action={adminSet}><input type="hidden" name="kind" value="order" /><input type="hidden" name="id" value={o.id} /><input type="hidden" name="to" value="cancelled" /><ConfirmButton className="ol" ask={t(`ഓർഡർ റദ്ദാക്കി ${rs(o.price * o.qty + o.ship)} തിരികെ അയക്കട്ടേ?`, `Cancel this order and send ${rs(o.price * o.qty + o.ship)} back to the buyer?`)} label={o.pay_id ? t('റദ്ദ് + റീഫണ്ട്', 'Cancel & refund') : t('റദ്ദാക്കുക', 'Cancel')} /></form>}
+          {o.complaint && !o.complaint_done && <Act kind="solved" id={o.id} to="" label={t('പരാതി തീർന്നു', 'Solved')} />}
+          {o.complaint && !o.complaint_done && o.pay_id && !o.refund_id && !o.paid && o.status !== 'cancelled' && <form action={adminSet}><input type="hidden" name="kind" value="refund" /><input type="hidden" name="id" value={o.id} /><ConfirmButton className="ol" ask={t(`${rs(o.price * o.qty + o.ship)} തിരികെ അയക്കട്ടേ?`, `Send ${rs(o.price * o.qty + o.ship)} back to the buyer?`)} label={t('റീഫണ്ട്', 'Refund')} /></form>}</div></div>))}</>);
   }
 
   if (tab === 'payments') {
-    const due = await q(`select s.id, s.shop, sum(o.commission)::int v, count(*)::int n from orders o join sellers s on s.id=o.seller_id where o.status='delivered' and not o.paid and o.commission>0
-      and not exists(select 1 from returns r where r.order_id=o.id and r.status not in ('rejected','replaced')) group by s.id, s.shop order by v desc`);
-    const [got] = await q('select coalesce(sum(commission),0)::int v from orders where paid');
-    const hist = await q(`select s.shop, to_char(coalesce(o.paid_at,o.created) at time zone 'Asia/Kolkata','DD Mon') d, sum(o.commission)::int v, max(coalesce(o.paid_at,o.created)) m from orders o join sellers s on s.id=o.seller_id where o.paid group by s.shop, d order by m desc limit 30`);
-    return shell(t('പേയ്മെൻ്റ്', 'Payments'), t('കമ്മീഷൻ', 'Commission'), <>
-      <div className="g2"><Kpi hero label={t('കിട്ടാനുള്ളത്', 'To collect')} value={rs(due.reduce((a, x) => a + x.v, 0))} sub={t(`${due.length} സെല്ലർ`, `${due.length} sellers`)} /><Kpi label={t('കിട്ടിയത്', 'Received')} value={rs(got.v)} sub={t('ഇതുവരെ', 'all time')} /></div>
+    const due = await dueBySeller();
+    const hold = await q(`select s.shop, count(*)::int n, sum(${get})::int v from orders o join sellers s on s.id=o.seller_id where o.status='delivered' and not o.paid and o.pay_id<>'' and ${held} group by s.shop order by v desc`);
+    const [mine] = await q(`select coalesce(sum(commission),0)::int v from orders o where o.status='delivered' and ${monthOf('coalesce(o.delivered_at,o.created)')} and ${notRefunded} and ${notGone}`);
+    const hist = await q(`select s.shop, to_char(o.paid_at at time zone 'Asia/Kolkata','DD Mon') d, sum(${get})::int v, max(o.utr) utr, max(o.paid_at) m from orders o join sellers s on s.id=o.seller_id where o.paid and o.pay_id<>'' group by s.shop, d order by m desc limit 30`);
+    return shell(t('പേയ്മെൻ്റ്', 'Payments'), t('ഓൺലൈൻ പേയ്മെൻ്റ്', 'Online payments'), <>
+      {!onlineOn() && <div className="dc note err">{t('Razorpay ഇതുവരെ ബന്ധിപ്പിച്ചിട്ടില്ല. ഓർഡർ അടഞ്ഞിരിക്കുന്നു.', 'Razorpay is not connected yet. Ordering is closed.')}</div>}
+      {onlineOn() && testMode() && <div className="dc note err">{t('Razorpay ടെസ്റ്റ് മോഡിലാണ്.', 'Razorpay is in test mode.')}</div>}
+      <div className="g2"><Kpi hero label={t(`സെല്ലർക്ക് നൽകണം (${nextFriday(lang)})`, `Pay sellers Friday, ${nextFriday(lang)}`)} value={rs(due.reduce((a, x) => a + x.v, 0))} sub={t(`${due.length} സെല്ലർ`, `${due.length} sellers`)} /><Kpi hero label={t('എൻ്റെ കമ്മീഷൻ', 'My commission')} value={rs(mine.v)} sub={t('ഈ മാസം', 'this month')} /></div>
+      <div className="dacts" style={{ margin: '0 0 10px' }}><a className="go" href="/admin/report?type=bank" download>⬇ {t('ബാങ്ക് ലിസ്റ്റ്', 'Download bank list')}</a><a className="ol" href="/admin/report?type=orders" download>⬇ {t('CA-ക്ക് റിപ്പോർട്ട്', 'Report for CA')}</a></div>
+      <div className="dc">{due.map((x) => <div key={x.id}><Li icon={x.shop.charAt(0)} title={x.shop} sub={`${x.n} ${t('ഓർഡർ', 'orders')} · ${rs(x.gross)} − ${rs(x.commission)}`}><b>{rs(x.v)}</b></Li>
+          <div className="dk">{x.acc_name} · A/c {x.acc_no} · {x.ifsc}{x.upi && ` · ${x.upi}`}</div>
+          <form action={adminSet} className="pct wide"><input type="hidden" name="kind" value="payout" /><input type="hidden" name="id" value={x.id} /><input type="hidden" name="ids" value={x.ids} /><input name="utr" placeholder={t('UTR നമ്പർ (വേണമെങ്കിൽ)', 'UTR no. (optional)')} aria-label="UTR" /><ConfirmButton className="go" ask={t(`${x.shop}-ന് ${rs(x.v)} അയച്ചോ?`, `Have you sent ${rs(x.v)} to ${x.shop}?`)} label={t('അയച്ചു', 'Mark paid')} /></form></div>)}
+        {hold.map((x) => <Li key={'h' + x.shop} icon={x.shop.charAt(0)} title={x.shop} sub={t(`${x.n} ഓർഡർ: പരാതി / റിട്ടേൺ`, `${x.n} order(s): complaint or return`)}><div style={{ textAlign: 'right' }}><b>{rs(x.v)}</b><br /><span className="st no">HOLD</span></div></Li>)}
+        {!due.length && !hold.length && <div className="dk">{t('ഇപ്പോൾ നൽകാനൊന്നുമില്ല ✓', 'Nothing to pay now ✓')}</div>}</div>
+      <div className="dk" style={{ margin: '0 4px 10px' }}>{t('ഭക്ഷണം എത്തിയ ഉടനും, മറ്റുള്ളവ 3 റിട്ടേൺ ദിവസം കഴിഞ്ഞും ഇവിടെ വരും.', 'Food shows here once delivered; other items after the 3 return days.')}</div>
       <form action={adminSet} className="dc"><input type="hidden" name="kind" value="commission" /><div className="pct" style={{ margin: 0 }}><span>{t('സാധാരണ കമ്മീഷൻ %', 'Default commission %')}</span><span className="row" style={{ gap: 8 }}><input name="to" defaultValue={pct} inputMode="numeric" aria-label="Commission" /><button className="go">{t('സേവ്', 'Save')}</button></span></div></form>
-      <div className="dh">{t('സെല്ലർമാരിൽനിന്ന് കിട്ടാനുള്ളത്', 'Due from sellers')}</div>
-      <div className="dc">{due.length ? due.map((x) => <Li key={x.id} icon={x.shop.charAt(0)} title={x.shop} sub={t(`${x.n} ഓർഡർ`, `${x.n} delivered orders`)}><div style={{ textAlign: 'right' }}><b>{rs(x.v)}</b><Act kind="sellerpaid" id={x.id} to="" cls="go" label={t('കിട്ടി', 'Received')} /></div></Li>) : <div className="dk">{t('ഒന്നുമില്ല ✓', 'Nothing due ✓')}</div>}</div>
-      <div className="dh">{t('ചരിത്രം', 'History')}</div>
-      <div className="dc">{hist.length ? hist.map((x, i) => <Li key={i} icon="✓" title={x.shop} sub={x.d}><b style={{ color: 'var(--ok)' }}>{rs(x.v)}</b></Li>) : <div className="dk">{t('ഇതുവരെ ഇല്ല.', 'None yet.')}</div>}</div></>);
+      <div className="dh">{t('അയച്ചത്', 'Paid to sellers')}</div>
+      <div className="dc">{hist.length ? hist.map((x, i) => <Li key={i} icon="✓" title={x.shop} sub={x.d + (x.utr ? ' · UTR ' + x.utr : '')}><b style={{ color: 'var(--ok)' }}>{rs(x.v)}</b></Li>) : <div className="dk">{t('ഇതുവരെ ഇല്ല.', 'None yet.')}</div>}</div></>);
   }
 
   // more tools

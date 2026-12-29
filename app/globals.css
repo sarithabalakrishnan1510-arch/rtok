@@ -190,3 +190,5 @@ button.dbig{border:1px solid var(--ln);font-family:inherit;font-weight:800;font-
 .opt{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:700;padding:9px 2px;border-top:1px solid var(--ln)}.opt:first-child{border:0}.opt input{accent-color:var(--g);width:17px;height:17px}
 .seg{display:flex;gap:8px;margin-bottom:12px}.seg label{flex:1;position:relative}.seg input{position:absolute;opacity:0}.seg span{display:block;text-align:center;border:1.5px solid var(--ln);background:#fff;border-radius:20px;padding:10px;font-size:12px;font-weight:800}.seg input:checked+span{background:var(--g);border-color:var(--g);color:#fff}
 .dacts>form{flex:1;display:flex}.dacts>form>button{flex:1;justify-content:center}.pct form button{min-width:34px}.dacts:empty{display:none}
+.pct.wide input[name=utr]{flex:1;min-width:0;margin-right:8px}
+.cartwrap .payopt,.payopt.on{display:flex;align-items:center;min-height:52px}

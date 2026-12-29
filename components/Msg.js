@@ -1,5 +1,6 @@
 const M = {
   retbad: ['അപേക്ഷ അയക്കാനായില്ല. ഒരു ഫോട്ടോ നിർബന്ധമാണ്.', 'Could not send the request. At least one photo is needed.'],
+  norefund: ['പണം തിരികെ അയക്കാനായില്ല. Razorpay ഡാഷ്‌ബോർഡ് നോക്കി വീണ്ടും ശ്രമിക്കൂ.', 'The refund did not go through. Check the Razorpay dashboard and try again.'],
   nodb: ['ഡാറ്റാബേസ് ഇതുവരെ ബന്ധിപ്പിച്ചിട്ടില്ല.', 'The database is not connected yet.'],
   bad: ['വിവരങ്ങൾ ശരിയായി പൂരിപ്പിക്കൂ (പാസ്‌വേഡ് കുറഞ്ഞത് 8 അക്ഷരം).', 'Please check the details (password: 8+ characters).'],
   exists: ['ഈ ഫോൺ നമ്പർ നേരത്തെ രജിസ്റ്റർ ചെയ്തിട്ടുണ്ട്.', 'This phone number is already registered.'],

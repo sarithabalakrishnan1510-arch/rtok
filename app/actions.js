@@ -1,14 +1,13 @@
 'use server';
-import crypto from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { q, hasDb } from '../lib/db';
 import { hashPass, checkPass, setSession, session, clearSession, adminPassOk } from '../lib/auth';
-import { getProduct, commission } from '../lib/data';
 import { customer, addresses } from '../lib/customer';
-import { clientId } from '../lib/google';
 import { notify, unsubscribe } from '../lib/push';
-import { TYPES, MAX_ADDRESSES } from '../lib/address';
+import { addrFrom, saveAddress } from '../lib/addressSave';
+import { refundOrder } from '../lib/pay';
+import { ready } from '../lib/payout';
 import { sellerId } from '../lib/seller';
 import { allCats } from '../lib/cats';
 import { DISTRICTS, FOOD, SELLS, DOCS, clean, int, phone, youtubeId, json } from '../lib/util';
@@ -117,25 +116,6 @@ export async function ship(f) {
   back('/seller?tab=orders', 'saved');
 }
 
-const addrFrom = (f) => {
-  const a = { type: clean(f.get('type'), 10), buyer: clean(f.get('buyer'), 80), phone: phone(f.get('phone')), house: clean(f.get('house'), 80), street: clean(f.get('street'), 100),
-    area: clean(f.get('area'), 80), landmark: clean(f.get('landmark'), 80), city: clean(f.get('city'), 60), district: clean(f.get('district'), 30), pincode: clean(f.get('pincode'), 6) };
-  if (!TYPES.some((x) => x[0] === a.type)) a.type = 'home';
-  if (!a.buyer || !a.phone || !a.house || !a.area || !a.city || !DISTRICTS.includes(a.district) || !/^\d{6}$/.test(a.pincode)) return null;
-  a.address = [a.house, a.street, a.area, a.landmark && `Near ${a.landmark}`, a.city, a.district].filter(Boolean).join(', ');
-  return a;
-};
-const COLS = ['type', 'buyer', 'phone', 'house', 'street', 'area', 'landmark', 'city', 'district', 'pincode', 'address'];
-// the newest "created" one is used on the home page and in the cart
-async function saveAddress(cid, a, id) {
-  const list = await addresses(cid);
-  const old = list.find((x) => x.id === id) || list.find((x) => x.buyer === a.buyer && x.phone === a.phone && x.address === a.address && x.pincode === a.pincode);
-  const vals = COLS.map((c) => a[c]);
-  if (old) await q(`update addresses set ${COLS.map((c, i) => `${c}=$${i + 1}`).join(', ')}${id ? '' : ', created=now()'} where id=$${COLS.length + 1} and customer_id=$${COLS.length + 2}`, [...vals, old.id, cid]);
-  else if (list.length < MAX_ADDRESSES) await q(`insert into addresses(${COLS.join(',')},customer_id) values(${COLS.map((c, i) => `$${i + 1}`).join(',')},$${COLS.length + 1})`, [...vals, cid]);
-  else return false;
-  return true;
-}
 export async function saveAddressForm(f) {
   const me = await customer();
   if (!me) redirect('/account');
@@ -163,34 +143,6 @@ export async function delAddress(f) {
 }
 export async function custLogout() { await unsubscribe('seller'); await unsubscribe('cust'); await clearSession('seller'); await clearSession('cust'); redirect('/account'); }
 
-// prices are always recalculated here; nothing from the browser is trusted except product id and quantity
-export async function placeOrder(f) {
-  if (!hasDb) back('/cart', 'nodb');
-  const a = addrFrom(f);
-  let items = []; try { items = JSON.parse(String(f.get('items'))).slice(0, 20); } catch {}
-  if (!a || !items.length) back('/cart', 'bad');
-  const { buyer, phone: ph, address, pincode: pin } = a;
-  const me = await customer();
-  if (!me && clientId()) back('/cart', 'needlogin');
-  const pct = await commission(), codes = [], note = clean(f.get('note'), 200);
-  for (const it of items) {
-    const p = await getProduct(int(it.id, 1, 2e9)); const qty = int(it.qty, 1, 20);
-    const v = p?.sizes[int(it.size || 0, 0, 2) ?? 9];
-    if (!p || !v || qty === null) continue;
-    if (!p.made_to_order) {
-      const r = await q('update products set stock=stock-$1 where id=$2 and stock>=$1 returning id', [qty, p.id]);
-      if (!r.length) continue;
-    }
-    const code = 'RT' + crypto.randomBytes(4).toString('hex').toUpperCase();
-    await q(`insert into orders(code,seller_id,product_id,qty,price,ship,commission,buyer,phone,address,pincode,unit,note,customer_id) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-      [code, p.seller_id, p.id, qty, v.price, p.ship, (v.price - v.amount) * qty, buyer, ph, address, pin, v.unit, note, me?.id ?? null]);
-    codes.push(code);
-    await notify('seller', p.seller_id, { title: 'പുതിയ ഓർഡർ 🛍️', body: `${p.name} × ${qty} · ₹${v.price * qty + p.ship}`, url: '/seller', tag: code });
-  }
-  if (!codes.length) back('/cart', 'stock');
-  if (me) await saveAddress(me.id, a);
-  redirect(`/track?placed=${codes.join(',')}`);
-}
 export async function addReview(f) {
   const code = clean(f.get('code'), 20).toUpperCase(), ph = phone(f.get('phone')), stars = int(f.get('stars'), 1, 5);
   const [o] = hasDb ? await q(`select id, product_id, buyer from orders where code=$1 and phone=$2 and status='delivered'`, [code, ph]) : [];
@@ -202,7 +154,7 @@ export async function addReview(f) {
 export async function complain(f) {
   const code = clean(f.get('code'), 20).toUpperCase(), ph = phone(f.get('phone')), text = clean(f.get('text'), 600);
   if (!hasDb || !text) back('/track', 'bad');
-  await q(`update orders set complaint=$1 where code=$2 and phone=$3 and status in ('shipped','delivered')`, [text, code, ph]);
+  await q(`update orders set complaint=$1, complaint_done=false where code=$2 and phone=$3 and status in ('shipped','delivered')`, [text, code, ph]);
   back(`/track?code=${encodeURIComponent(code)}&phone=${ph}`, 'saved');
 }
 
@@ -248,16 +200,34 @@ export async function adminSet(f) {
   if (kind === 'seller') await decideSeller(id, to, f);
   if (kind === 'product' && ['live', 'blocked'].includes(to)) await q('update products set status=$1 where id=$2', [to, id]);
   if (kind === 'order' && ['delivered', 'cancelled'].includes(to)) {
-    const [o] = await q(`update orders set status=$1, delivered_at=case when $1='delivered' then now() end where id=$2 and status in ('new','shipped') returning product_id, qty`, [to, id]);
-    if (o && to === 'cancelled') await q('update products set stock=stock+$1 where id=$2 and not made_to_order', [o.qty, o.product_id]);
+    // a paid order that is cancelled goes back to the buyer first; if the refund fails the order stays as it is
+    if (to === 'cancelled') {
+      const [x] = await q(`select pay_id, refund_id from orders where id=$1 and status in ('new','shipped')`, [id]);
+      if (x?.pay_id && !x.refund_id && !(await refundOrder(id))) back('/admin?tab=orders', 'norefund');
+    }
+    const [o] = await q(`update orders set status=$1, delivered_at=case when $1='delivered' then now() end where id=$2 and status in ('new','shipped') returning product_id, qty, complaint`, [to, id]);
+    // an order that never took stock (sold out while paying) gives none back
+    if (o && to === 'cancelled' && !o.complaint.startsWith('Paid, but stock ran out')) await q('update products set stock=stock+$1 where id=$2 and not made_to_order', [o.qty, o.product_id]);
   }
   if (kind === 'category') {
     const ml = clean(f.get('ml'), 30);
     if (ml) await q('insert into categories(ml,en) values($1,$2) on conflict(ml) do nothing', [ml, clean(f.get('en'), 30)]);
     revalidatePath('/', 'layout');
   }
-  if (kind === 'paid') await q('update orders set paid=true, paid_at=now() where id=$1', [id]);
-  if (kind === 'sellerpaid') await q(`update orders o set paid=true, paid_at=now() where seller_id=$1 and status='delivered' and not paid and not exists(select 1 from returns r where r.order_id=o.id and r.status not in ('rejected','replaced'))`, [id]);
+  // the admin has sent the money by bank transfer: mark exactly the orders that were shown
+  if (kind === 'payout') {
+    const ids = String(f.get('ids') || '').split(',').map((x) => int(x, 1, 2e9)).filter(Boolean).slice(0, 500);
+    const rows = ids.length ? await q(`update orders o set paid=true, paid_at=now(), utr=$1 where o.seller_id=$2 and o.id = any(string_to_array($3, ',')::int[]) and ${ready} returning o.price*o.qty+o.ship-o.commission as v`, [clean(f.get('utr'), 40), id, ids.join(',')]) : [];
+    const [s] = rows.length ? await q('select id, customer_id from sellers where id=$1', [id]) : [];
+    if (s) await notify('seller', s.id, { title: 'RTOK പണം അയച്ചു 💰', body: `₹${rows.reduce((a, x) => a + x.v, 0)}`, url: '/seller?tab=money', tag: 'payout' + Date.now() });
+    back('/admin?tab=payments', 'saved');
+  }
+  // complaint settled: by talking to the buyer, or by returning the money
+  if (kind === 'solved') await q('update orders set complaint_done=true where id=$1', [id]);
+  if (kind === 'refund') {
+    if (!(await refundOrder(id))) back('/admin?tab=orders&f=complaint', 'norefund');
+    await q('update orders set complaint_done=true where id=$1', [id]);
+  }
   if (kind === 'sellerpct') { const n = to === '' ? null : int(to, 0, 50); if (to === '' || n !== null) await q('update sellers set pct=$1 where id=$2', [n, id]); revalidatePath('/', 'layout'); }
   if (kind === 'review') { await q('update reviews set hidden=$1 where order_id=$2', [to === 'hide', id]); revalidatePath('/', 'layout'); }
   if (kind === 'banner') { await q(`insert into settings(key,value) values('banner',$1) on conflict(key) do update set value=$1`, [clean(f.get('text'), 120)]); revalidatePath('/', 'layout'); }

@@ -13,7 +13,7 @@ export default async function Label({ params }) {
   return (<div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
     <div className="label"><small>TO</small><b>{o.buyer}</b><div>{o.address} - {o.pincode}</div><div>📞 {o.phone}</div>
       <hr /><small>FROM</small><div><b style={{ fontSize: 14 }}>{o.shop}</b><br />{[o.house, o.place, o.district].filter(Boolean).join(', ')} {o.spin}<br />📞 {o.sphone}</div>
-      <hr /><div>{o.code} · {o.name} {o.unit} × {o.qty}</div></div>
+      <hr /><div>{o.code} · {o.name} {o.unit} × {o.qty}{o.pay_id && ' · PREPAID'}</div></div>
     <PrintButton label={t('🖨 പ്രിൻ്റ് ചെയ്യൂ', '🖨 Print')} />
     <a className="btn noprint" href="/seller?tab=orders">{t('തിരികെ', 'Back')}</a></div>);
 }
