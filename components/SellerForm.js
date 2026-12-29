@@ -19,7 +19,7 @@ const E = {
   acc2: ['രണ്ടു അക്കൗണ്ട് നമ്പറും ഒരുപോലെയല്ല.', 'The two account numbers do not match.'],
   ifsc: ['IFSC ശരിയല്ല.', 'The IFSC is not valid.'],
   upi: ['UPI ID ശരിയല്ല (ഉദാ: name@bank).', 'The UPI ID is not valid.'],
-  docs: ['ചെക്ക് / പാസ്‌ബുക്ക്, വിലാസ തെളിവ്, ഒപ്പ് എന്നിവയുടെ ഫോട്ടോ ചേർക്കൂ.', 'Add photos of the cheque / passbook, address proof and signature.'],
+  docs: ['PAN കാർഡ്, ചെക്ക് / പാസ്‌ബുക്ക്, വിലാസ തെളിവ്, ഒപ്പ് എന്നിവയുടെ ഫോട്ടോ ചേർക്കൂ.', 'Add photos of the PAN card, cheque / passbook, address proof and signature.'],
   agree: ['രണ്ടു സമ്മതങ്ങളും ടിക്ക് ചെയ്യൂ.', 'Please tick both boxes.'],
   exists: ['ഈ ഫോൺ നമ്പർ നേരത്തെ രജിസ്റ്റർ ചെയ്തിട്ടുണ്ട്.', 'This phone number is already registered.'],
   fail: ['അയക്കാൻ പറ്റിയില്ല. വീണ്ടും ശ്രമിക്കൂ.', 'Could not send. Please try again.'],
@@ -48,7 +48,7 @@ export default function SellerForm({ action, lang, name, email, sells, food, dis
   return (<form onSubmit={submit} noValidate>
     <p className="note">{t('* ഉള്ളവ നിർബന്ധം', '* marks required fields')}</p>
     {Sec(1, t('താങ്കളുടെ വിവരം', 'About you'), <>
-      <label className="l">{t('പേര്', 'Name')}<input className="f lock" value={name + ' 🔒'} readOnly /></label>
+      <label className="l">{t('പേര് (PAN കാർഡിലേത് പോലെ) *', 'Name (as on PAN card) *')}<span className="edit"><input className="f" name="name" defaultValue={name} maxLength={80} required /><em aria-hidden="true">✎ {t('തിരുത്താം', 'Edit')}</em></span></label>
       <label className="l">{t('ഇമെയിൽ', 'Email')}<input className="f lock" value={email + ' 🔒'} readOnly /></label>
       {F('phone', t('മൊബൈൽ നമ്പർ *', 'Mobile number *'), t('10 അക്കം', '10 digits'), { inputMode: 'numeric' })}
       {F('whatsapp', t('WhatsApp നമ്പർ', 'WhatsApp number'), t('വേറെയാണെങ്കിൽ മാത്രം', 'Only if different'), { inputMode: 'numeric' })}</>)}
@@ -66,6 +66,7 @@ export default function SellerForm({ action, lang, name, email, sells, food, dis
         {F('pincode', t('പിൻകോഡ് *', 'PIN code *'), t('6 അക്കം', '6 digits'), { inputMode: 'numeric', maxLength: 6 })}</div></>)}
     {Sec(4, t('ടാക്സും ലൈസൻസും', 'Tax and licences'), <>
       {F('pan', t('PAN നമ്പർ *', 'PAN number *'), t('10 അക്ഷരം', '10 characters'), { maxLength: 10, autoCapitalize: 'characters' })}
+      {Up('pan', t('PAN കാർഡ് ഫോട്ടോ *', 'PAN card photo *'), t('പേരും നമ്പറും വ്യക്തമാകണം', 'Name and number must be clear'))}
       <label className="l">GST *</label>
       <div className="picks">{[['gstin', t('GSTIN ഉണ്ട്', 'I have a GSTIN')], ['enrol', t('Enrolment ID ആണ്', 'Enrolment ID')]].map(([k, l]) => <label key={k}><input type="radio" name="gstType" value={k} checked={gstType === k} onChange={() => setGst(k)} /><span>{l}</span></label>)}</div>
       {F('gst', 'GSTIN / Enrolment ID *', t('15 അക്ഷരം', '15 characters'), { maxLength: 15, autoCapitalize: 'characters' })}

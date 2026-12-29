@@ -92,3 +92,4 @@ h2.step{display:flex;align-items:center;gap:8px;color:var(--g)}h2.step i{width:2
 .hint{margin:0;background:var(--soft);border-radius:10px;padding:10px;font-size:12.5px}
 .chk{display:flex;gap:8px;align-items:flex-start;font-size:13px}.chk input{width:18px;height:18px;flex-shrink:0;margin:1px 0 0;accent-color:var(--g)}
 .kyc summary{font-size:13px;font-weight:700;cursor:pointer;padding:8px 0}.kyc a{text-decoration:underline}
+.edit{position:relative;display:block}.edit .f{padding-right:100px;border-color:#FF6A13;width:100%}.edit em{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-style:normal;font-weight:700;font-size:13px;color:#D9540A;pointer-events:none}

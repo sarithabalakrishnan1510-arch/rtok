@@ -24,7 +24,7 @@ export async function register(f) {
   if ((await q('select 1 from sellers where customer_id=$1', [me.id])).length) redirect('/seller');
   const v = (k, max = 80) => clean(f.get(k), max);
   const code = (k) => v(k, 40).replace(/[\s-]/g, '').toUpperCase();
-  const name = clean(me.name || me.email, 80), shop = v('shop'), ph = phone(f.get('phone')), wa = f.get('whatsapp') ? phone(f.get('whatsapp')) : '';
+  const name = v('name') || clean(me.name || me.email, 80), shop = v('shop'), ph = phone(f.get('phone')), wa = f.get('whatsapp') ? phone(f.get('whatsapp')) : '';
   const cats = [...new Set(f.getAll('cats').map(String))].filter((k) => SELLS.some((c) => c[0] === k));
   const other = cats.includes('other') ? v('other', 40) : '';
   const house = v('house', 150), place = v('place'), district = v('district'), pincode = v('pincode', 6);
@@ -47,7 +47,7 @@ export async function register(f) {
     const m = String(f.get('doc_' + k) || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
     if (m && m[1].length < 900000) docs[k] = m[1];
   }
-  if (!docs.cheque || !docs.address || !docs.sign) return { err: 'docs' };
+  if (!docs.pan || !docs.cheque || !docs.address || !docs.sign) return { err: 'docs' };
   if (f.get('agree1') !== 'on' || f.get('agree2') !== 'on') return { err: 'agree' };
   // one statement: the seller, the private details and the photos are saved together or not at all
   const args = [name, shop, ph, district, place, fssai, gst, v('story', 600), me.id, wa, JSON.stringify(cats), other, house, pincode, pan, gstType, accName, accNo, ifsc, upi];

@@ -33,7 +33,7 @@ export default async function Admin({ searchParams }) {
   const sellers = await q(`select * from sellers order by (status='pending') desc, created desc limit 100`);
   const kycs = Object.fromEntries((await q(`select k.*, c.email from seller_kyc k join sellers s on s.id=k.seller_id left join customers c on c.id=s.customer_id`)).map((k) => [k.seller_id, k]));
   const docs = await q('select seller_id, kind from seller_docs');
-  const DOC = { fssai: 'FSSAI', cheque: t('ചെക്ക് / പാസ്‌ബുക്ക്', 'Cheque / passbook'), address: t('വിലാസ തെളിവ്', 'Address proof'), sign: t('ഒപ്പ്', 'Signature') };
+  const DOC = { fssai: 'FSSAI', pan: 'PAN', cheque: t('ചെക്ക് / പാസ്‌ബുക്ക്', 'Cheque / passbook'), address: t('വിലാസ തെളിവ്', 'Address proof'), sign: t('ഒപ്പ്', 'Signature') };
   const extra = await customCats();
   const products = await q(`select p.id,p.name,p.status,p.video,p.amount,s.shop from products p join sellers s on s.id=p.seller_id order by (p.status='pending') desc, p.created desc limit 100`);
   const orders = await q('select o.*, s.shop, s.phone sphone from orders o join sellers s on s.id=o.seller_id order by o.created desc limit 100');
