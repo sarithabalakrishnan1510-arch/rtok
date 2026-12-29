@@ -39,7 +39,7 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
   const [desc, setDesc] = useState('');
   const [busy, start] = useTransition();
   const [fail, setFail] = useState('');
-  const [category, setCategory] = useState(cats[0]?.[0] || '');
+  const [category, setCategory] = useState('');
   const [sizes, setSizes] = useState(1);
   const [pack, setPack] = useState('');
   const [best, setBest] = useState('');
@@ -78,6 +78,10 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
   return (<form onSubmit={send} className="sec">
     <h2>{L.title}</h2>
     {seller && <input type="hidden" name="seller" value={seller} />}
+    <label className="l">{L.cat}<select className="f" name="category" required value={category} onChange={(e) => setCategory(e.target.value)}><option value="" disabled>— {L.pickCat} —</option>{cats.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+    {!category && <div className="note ok">{L.catFirst}</div>}
+    {category && <>
+    {F('name', L.name, { required: true })}
     {head(`${L.photo} · ${food ? L.forFood : L.forOther}`)}
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>{(food ? FOOD_SLOTS : OTHER_SLOTS).map((o, i) => {
       const need = requiredSlots(food).includes(i), title = `${i + 1}. ${o[li]}`;
@@ -93,8 +97,6 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
       </div>);
     })}</div>
     <div className="note ok">{L.photoTip}</div>
-    {F('name', L.name, { required: true })}
-    <label className="l">{L.cat}<select className="f" name="category" value={category} onChange={(e) => setCategory(e.target.value)}>{cats.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
     <Size n="" no={1} L={L} li={li} pct={pct} need={food} />
     {sizes > 1 && <Size n={2} no={2} L={L} li={li} pct={pct} need />}
     {sizes > 2 && <Size n={3} no={3} L={L} li={li} pct={pct} need />}
@@ -126,5 +128,6 @@ export default function ProductForm({ action, cats, pct, L, seller }) {
     {miss && <div className="note err">{miss}</div>}
     {fail && <div className="note err">{L.failed}<br /><small>{fail}</small></div>}
     <button className="btn y" disabled={busy}>{busy ? L.saving : L.save}</button>
+    </>}
   </form>);
 }
