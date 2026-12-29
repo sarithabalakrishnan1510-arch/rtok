@@ -53,18 +53,18 @@ export default function SellerForm({ action, lang, name, email, sells, food, dis
   return (<form onSubmit={submit} noValidate>
     <p className="note">{t('* ഉള്ളവ നിർബന്ധം', '* marks required fields')}</p>
     {Sec(1, admin ? t('സെല്ലറുടെ വിവരം', 'About the seller') : t('താങ്കളുടെ വിവരം', 'About you'), <>
-      <label className="l">{t('പേര് (PAN കാർഡിലേത് പോലെ) *', 'Name (as on PAN card) *')}<span className="edit"><input className="f" name="name" defaultValue={name} maxLength={80} required /><em aria-hidden="true">✎ {t('തിരുത്താം', 'Edit')}</em></span></label>
+      <label className="l">{t('പേര് (PAN കാർഡിലേത് പോലെ) *', 'Name (as on PAN card) *')}<span className="edit"><input className="f" name="name" defaultValue={name} maxLength={80} required />{!admin && <em aria-hidden="true">✎ {t('തിരുത്താം', 'Edit')}</em>}</span></label>
       {admin ? <label className="l">{t('Gmail (സെല്ലർ ഇത് വെച്ച് ലോഗിൻ ചെയ്യും)', 'Gmail (the seller logs in with this)')}<input className="f" name="email" type="email" defaultValue={email} placeholder={t('ഉണ്ടെങ്കിൽ', 'If they have one')} autoCapitalize="none" /></label>
         : <label className="l">{t('ഇമെയിൽ', 'Email')}<input className="f lock" value={email + ' 🔒'} readOnly /></label>}
       {F('phone', t('മൊബൈൽ നമ്പർ *', 'Mobile number *'), t('10 അക്കം', '10 digits'), { inputMode: 'numeric' })}
       {F('whatsapp', t('WhatsApp നമ്പർ', 'WhatsApp number'), t('വേറെയാണെങ്കിൽ മാത്രം', 'Only if different'), { inputMode: 'numeric' })}</>)}
     {Sec(2, t('കട', admin ? 'Shop' : 'Your shop'), <>
       {F('shop', t('കടയുടെ പേര് *', 'Shop name *'), t('ഉദാ: അമ്മയുടെ അടുക്കള', 'e.g. Amma’s Kitchen'))}
-      <label className="l">{t('വിൽക്കുന്നത് *', 'What you sell *')}</label>
+      <label className="l">{t('വിൽക്കുന്നത് *', admin ? 'What they sell *' : 'What you sell *')}</label>
       <div className="picks">{sells.map(([k, ml, en]) => <label key={k}><input type="checkbox" name="cats" value={k} checked={cats.includes(k)} onChange={(e) => setCats((c) => (e.target.checked ? [...c, k] : c.filter((x) => x !== k)))} /><span>{t(ml, en)}</span></label>)}</div>
-      {cats.includes('other') && <>{F('other', t('എന്താണ് വിൽക്കുന്നത്? *', 'What do you sell? *'), t('സാധനത്തിന്റെ പേര്', 'Name of the item'), { maxLength: 40 })}
+      {cats.includes('other') && <>{F('other', t('എന്താണ് വിൽക്കുന്നത്? *', admin ? 'What do they sell? *' : 'What do you sell? *'), t('സാധനത്തിന്റെ പേര്', 'Name of the item'), { maxLength: 40 })}
         <p className="hint">{t('പുതിയ കാറ്റഗറി അഡ്മിൻ അംഗീകരിച്ചാൽ മാത്രമേ സൈറ്റിൽ വരൂ.', 'A new category appears only after the admin approves it.')}</p></>}
-      {F('story', t('കടയെക്കുറിച്ച് രണ്ട് വരി', 'Two lines about your shop'), t('കസ്റ്റമർക്ക് കാണാം', 'Buyers can read this'), { maxLength: 600 })}</>)}
+      {F('story', t('കടയെക്കുറിച്ച് രണ്ട് വരി', admin ? 'Two lines about the shop' : 'Two lines about your shop'), t('കസ്റ്റമർക്ക് കാണാം', 'Buyers can read this'), { maxLength: 600 })}</>)}
     {Sec(3, t('പാർസൽ എടുക്കുന്ന വിലാസം', 'Parcel pickup address'), <>
       {F('house', t('വീട് / കെട്ടിടം, റോഡ് *', 'House / building, road *'), t('വിലാസം', 'Address'))}
       {F('place', t('സ്ഥലം *', 'Place *'), t('ടൗൺ / ഗ്രാമം', 'Town / village'))}
