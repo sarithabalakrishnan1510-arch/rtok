@@ -80,7 +80,7 @@ export async function logout() { await unsubscribe('seller'); await clearSession
 export async function addProduct(f) {
   const sid = await need('seller', '/seller');
   const [s] = await q('select status, fssai from sellers where id=$1', [sid]);
-  if (s?.status !== 'live') back('/seller', 'wait');
+  if (s?.status !== 'live') back('/seller?tab=products', 'wait');
   const name = clean(f.get('name'), 80), category = clean(f.get('category')), unit = clean(f.get('unit'), 30), description = clean(f.get('description'), 1500);
   const amount = int(f.get('amount'), 1, 100000), ship = int(f.get('ship'), 0, 5000), mrp = int(f.get('mrp') || 0, 0, 200000), stock = int(f.get('stock') || 0, 0, 10000);
   const link = clean(f.get('video'), 200), video = youtubeId(link);
@@ -89,38 +89,32 @@ export async function addProduct(f) {
     const u = clean(f.get('unit' + i), 30), a = int(f.get('amount' + i) || 0, 0, 100000), m = int(f.get('mrp' + i) || 0, 0, 200000);
     if (u && a && m !== null) sizes.push({ unit: u, amount: a, mrp: m });
   }
-  if (sizes.length && !unit) back('/seller', 'bad');
+  if (sizes.length && !unit) back('/seller?tab=products&add=1', 'bad');
   const specs = JSON.stringify({ ingredients: clean(f.get('ingredients'), 200), pack: clean(f.get('pack'), 80), best: clean(f.get('best'), 80) });
-  if (!name || !(await allCats()).some((c) => c[0] === category) || amount === null || ship === null || mrp === null || stock === null) back('/seller', 'bad');
-  if (link && !video) back('/seller', 'video');
-  if (FOOD.includes(category) && !s.fssai) back('/seller', 'fssai');
+  if (!name || !(await allCats()).some((c) => c[0] === category) || amount === null || ship === null || mrp === null || stock === null) back('/seller?tab=products&add=1', 'bad');
+  if (link && !video) back('/seller?tab=products&add=1', 'video');
+  if (FOOD.includes(category) && !s.fssai) back('/seller?tab=products&add=1', 'fssai');
   const photos = [];
   for (const d of f.getAll('photo').slice(0, 3)) {
     const m = String(d).match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
     if (m && m[1].length < 900000) photos.push(m[1]);
   }
-  if (!photos.length) back('/seller', 'photo');
+  if (!photos.length) back('/seller?tab=products&add=1', 'photo');
   const [p] = await q(`insert into products(seller_id,name,category,unit,amount,mrp,ship,stock,made_to_order,description,video,sizes,specs) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
     [sid, name, category, unit, amount, mrp, ship, stock, f.get('mto') === 'on', description, video, JSON.stringify(sizes), specs]);
   for (let i = 0; i < photos.length; i++) await q(`insert into photos(product_id,n,mime,data) values($1,$2,'image/jpeg',$3)`, [p.id, i, photos[i]]);
-  back('/seller', 'added');
-}
-export async function setStock(f) {
-  const sid = await need('seller', '/seller');
-  const stock = int(f.get('stock'), 0, 10000);
-  if (stock !== null) await q('update products set stock=$1 where id=$2 and seller_id=$3', [stock, int(f.get('id'), 1, 2e9), sid]);
-  revalidatePath('/seller');
+  back('/seller?tab=products', 'added');
 }
 export async function ship(f) {
   const sid = await need('seller', '/seller');
   const courier = clean(f.get('courier'), 60), tracking = clean(f.get('tracking'), 60);
-  if (!courier || !tracking) back('/seller', 'bad');
+  if (!courier || !tracking) back('/seller?tab=orders', 'bad');
   const [o] = await q(`update orders set courier=$1, tracking=$2, status='shipped' where id=$3 and seller_id=$4 and status in ('new','shipped') returning code, customer_id, product_id`, [courier, tracking, int(f.get('id'), 1, 2e9), sid]);
   if (o?.customer_id) {
     const [p] = await q('select name from products where id=$1', [o.product_id]);
     await notify('cust', o.customer_id, { title: 'താങ്കളുടെ ഓർഡർ അയച്ചു 🚚', body: `${p.name}\n${courier}: ${tracking}`, url: '/account/orders', tag: o.code });
   }
-  back('/seller', 'saved');
+  back('/seller?tab=orders', 'saved');
 }
 
 const addrFrom = (f) => {
