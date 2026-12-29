@@ -139,3 +139,11 @@ h2.step{display:flex;align-items:center;gap:8px;color:var(--g)}h2.step i{width:2
 .rbar{display:flex;gap:10px;align-items:center;width:100%;padding:0 12px}.rbar>div{flex:1;min-width:0;display:flex;flex-direction:column}.rbar>div b{font-size:18px;color:var(--y)}.rbar .btn{width:auto;flex:none;padding:0 24px}
 .rbox small{opacity:.7;font-size:11px}
 .rx{position:absolute;top:10px;right:12px;z-index:2;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:18px}
+
+.wait{margin:14px 12px;padding:20px 14px 16px;background:#FFF9E3;border:2px solid var(--y);border-radius:14px;box-shadow:0 6px 18px rgba(6,67,26,.12);text-align:center;color:var(--g)}
+.wait .wi{width:58px;height:58px;margin:0 auto 10px;border-radius:50%;background:var(--g);border:3px solid var(--y);display:flex;align-items:center;justify-content:center;font-size:26px}
+.wait>b{display:block;font-size:19px}.wait p{margin:6px 0 16px;font-size:14px;font-weight:600;color:var(--ink)}
+.wait ol{display:flex;list-style:none;margin:0;padding:0}.wait li{flex:1;position:relative;font-size:11px;font-weight:700;color:var(--mut)}
+.wait li i{display:flex;width:28px;height:28px;margin:0 auto 5px;border-radius:50%;background:#fff;border:2px solid #D8DDD5;align-items:center;justify-content:center;font-style:normal;position:relative;z-index:1}
+.wait li+li::before{content:'';position:absolute;top:13px;right:50%;width:100%;height:2px;background:#D8DDD5}
+.wait li.done,.wait li.now{color:var(--g)}.wait li.done i{background:#12823A;border-color:#12823A;color:#fff}.wait li.now i{background:var(--y);border-color:var(--y);color:var(--g)}.wait li.now::before{background:#12823A}

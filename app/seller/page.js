@@ -52,7 +52,10 @@ export default async function Seller({ searchParams }) {
   const ST = { pending: t('അംഗീകാരം കാത്ത്', 'Waiting'), live: t('സൈറ്റിൽ ഉണ്ട്', 'Live'), blocked: t('തടഞ്ഞു', 'Blocked') };
   return (<><Header lang={lang} title={s.shop} /><Msg m={m} t={t} />
     {s.status === 'blocked' && <div className="note err">{t('താങ്കളുടെ കട തടഞ്ഞിരിക്കുന്നു. RTOK-നെ ബന്ധപ്പെടൂ: metromium@gmail.com', 'Your shop is blocked. Contact RTOK: metromium@gmail.com')}</div>}
-    {s.status === 'pending' && <div className="note">{t('താങ്കളുടെ രജിസ്ട്രേഷൻ അംഗീകാരത്തിനായി കാത്തിരിക്കുന്നു.', 'Your registration is waiting for approval.')}</div>}
+    {s.status === 'pending' && <div className="wait"><div className="wi" aria-hidden="true">⏳</div>
+      <b>{t('അപേക്ഷ ലഭിച്ചു!', 'Application received!')}</b>
+      <p>{t('താങ്കളുടെ രജിസ്ട്രേഷൻ അംഗീകാരത്തിനായി കാത്തിരിക്കുന്നു.', 'Your registration is waiting for approval.')}</p>
+      <ol><li className="done"><i>✓</i>{t('അയച്ചു', 'Sent')}</li><li className="now"><i>2</i>{t('പരിശോധന', 'Checking')}</li><li><i>3</i>{t('കട തുറക്കാം', 'Shop opens')}</li></ol></div>}
     <Notify role="seller" L={notifyText(t)} />
     <div className="sec"><div className="row"><span>{t('സൈറ്റിന് അടയ്ക്കാനുള്ള കമ്മീഷൻ', 'Commission to pay the site')}</span><span className="price">₹{due}</span></div>{s.status === 'live' && <a className="btn" href={`/shop/${s.id}`}>{t('എന്റെ കട (ഷെയർ ചെയ്യാം)', 'My shop (share it)')}</a>}</div>
     <div className="sec"><h2>{t('ഓർഡറുകൾ', 'Orders')}</h2>{!orders.length && <div className="mut">{t('ഇതുവരെ ഓർഡർ ഇല്ല.', 'No orders yet.')}</div>}
