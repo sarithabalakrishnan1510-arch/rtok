@@ -257,7 +257,7 @@ export async function adminSet(f) {
     revalidatePath('/', 'layout');
   }
   if (kind === 'paid') await q('update orders set paid=true, paid_at=now() where id=$1', [id]);
-  if (kind === 'sellerpaid') await q(`update orders o set paid=true, paid_at=now() where seller_id=$1 and status='delivered' and not paid and not exists(select 1 from returns r where r.order_id=o.id and r.status not in ('rejected'))`, [id]);
+  if (kind === 'sellerpaid') await q(`update orders o set paid=true, paid_at=now() where seller_id=$1 and status='delivered' and not paid and not exists(select 1 from returns r where r.order_id=o.id and r.status not in ('rejected','replaced'))`, [id]);
   if (kind === 'sellerpct') { const n = to === '' ? null : int(to, 0, 50); if (to === '' || n !== null) await q('update sellers set pct=$1 where id=$2', [n, id]); revalidatePath('/', 'layout'); }
   if (kind === 'review') { await q('update reviews set hidden=$1 where order_id=$2', [to === 'hide', id]); revalidatePath('/', 'layout'); }
   if (kind === 'banner') { await q(`insert into settings(key,value) values('banner',$1) on conflict(key) do update set value=$1`, [clean(f.get('text'), 120)]); revalidatePath('/', 'layout'); }

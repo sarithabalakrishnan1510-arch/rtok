@@ -10,8 +10,12 @@ import Notify from '../../components/Notify';
 import { notifyText } from '../../lib/notifyText';
 import Msg from '../../components/Msg';
 import { addProduct, ship, logout } from '../actions';
+import { sellerReturn } from '../returnActions';
+import PhotoPick from '../../components/PhotoPick';
+import { REASONS, stepAt, stepLabels, badge } from '../../lib/returns';
 import { packOrder, stockStep, hideProduct, copyProduct, editProduct, replyReview, holiday } from '../dashActions';
 
+const To = ({ id, v }) => <><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={v} /></>;
 const HELP = 'tel:+912269710846';
 export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
   const tab = ['orders', 'products', 'money', 'shop'].includes(sp.tab) ? sp.tab : 'home';
@@ -28,14 +32,17 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
     const [c] = await q(`select count(*) filter (where status='new' and not packed)::int pack, count(*) filter (where status='new' and packed)::int send from orders where seller_id=$1`, [s.id]);
     const low = await q(lowStock, [s.id]);
     const [rv] = await q(`select count(*)::int n from reviews r join products p on p.id=r.product_id where p.seller_id=$1 and r.reply='' and not r.hidden`, [s.id]);
-    const todo = [c.pack && ['📦', t(`${c.pack} ഓർഡർ പാക്ക് ചെയ്യണം`, `${c.pack} order(s) to pack`), t('2 ദിവസത്തിനകം അയക്കൂ', 'Send within 2 days'), '/seller?tab=orders&f=pack', t('തുറക്കൂ', 'Pack')],
+    const [rt] = await q(`select count(*) filter (where r.status='asked')::int ask, count(*) filter (where r.status in ('sent','received'))::int act from returns r join orders o on o.id=r.order_id where o.seller_id=$1`, [s.id]);
+    const todo = [rt.ask && ['↩️', t(`${rt.ask} റിട്ടേൺ അപേക്ഷ`, `${rt.ask} return request(s)`), t('2 ദിവസത്തിനകം മറുപടി നൽകൂ', 'Reply within 2 days'), '/seller?tab=orders&f=ret', t('നോക്കൂ', 'See')],
+      rt.act && ['📦', t(`${rt.act} റിട്ടേൺ സാധനം`, `${rt.act} returned item(s)`), t('കിട്ടിയാൽ അറിയിക്കൂ', 'Confirm when it reaches you'), '/seller?tab=orders&f=ret#progress', t('തുറക്കൂ', 'Open')],
+      c.pack && ['📦', t(`${c.pack} ഓർഡർ പാക്ക് ചെയ്യണം`, `${c.pack} order(s) to pack`), t('2 ദിവസത്തിനകം അയക്കൂ', 'Send within 2 days'), '/seller?tab=orders&f=pack', t('തുറക്കൂ', 'Pack')],
       c.send && ['🚚', t(`${c.send} ഓർഡർ അയക്കണം`, `${c.send} order(s) to send`), t('ട്രാക്കിങ് നമ്പർ ചേർക്കൂ', 'Add the tracking number'), '/seller?tab=orders&f=send', t('അയക്കൂ', 'Send')],
       low.length && ['⚠', t(`${low[0].name}: ${low[0].stock} എണ്ണം മാത്രം`, `${low[0].name}: only ${low[0].stock} left`), t('സ്റ്റോക്ക് ചേർക്കൂ', 'Add stock'), '/seller?tab=products&f=low', t('ചേർക്കൂ', 'Add')],
       rv.n && ['⭐', t(`${rv.n} പുതിയ റിവ്യൂ`, `${rv.n} new review(s)`), t('നന്ദി പറയൂ', 'Say thank you'), '/seller?tab=shop', t('മറുപടി', 'Reply')]].filter(Boolean);
     return shell(s.shop, s.holiday ? t('ഹോളിഡേ മോഡ്: കട അടച്ചിരിക്കുന്നു', 'Holiday mode: shop is paused') : t('താങ്കളുടെ കട തുറന്നിരിക്കുന്നു', 'Your shop is open'), <>
       <div className="g2"><Kpi hero label={t('ഇന്നത്തെ വിൽപ്പന', "Today's sales")} value={rs(td.v)} sub={t(`${td.n} ഓർഡർ`, `${td.n} orders`)} /><Kpi hero label={t('RTOK-ന് നൽകാനുള്ള കമ്മീഷൻ', 'Commission to pay RTOK')} value={rs(dueRow.v)} sub={t('എത്തിയ ഓർഡറുകൾ', 'delivered orders')} /></div>
       <div className="dh">{t('ഇപ്പോൾ ചെയ്യേണ്ടത്', 'Do this now')}</div>
-      <div className="dc">{todo.length ? todo.map(([i, a, b, href, btn]) => <Li key={href} icon={i} title={a} sub={b}><a className="go" href={href}>{btn}</a></Li>) : <div className="dk">{t('ഇപ്പോൾ ഒന്നുമില്ല ✓', 'Nothing right now ✓')}</div>}</div>
+      <div className="dc">{todo.length ? todo.map(([i, a, b, href, btn]) => <Li key={btn + href} icon={i} title={a} sub={b}><a className="go" href={href}>{btn}</a></Li>) : <div className="dk">{t('ഇപ്പോൾ ഒന്നുമില്ല ✓', 'Nothing right now ✓')}</div>}</div>
       <div className="g2">{s.status === 'live' && <a className="dc dbig" href="/seller?tab=products&add=1"><i>➕</i>{t('ഉൽപ്പന്നം ചേർക്കൂ', 'Add product')}</a>}<a className="dc dbig" href="/seller?tab=products"><i>🏷️</i>{t('ഓഫർ ഇടൂ', 'Make an offer')}</a>
         <ShareShop className="dc dbig" icon="📤" path={`/shop/${s.id}`} title={s.shop + ' – RTOK'} label={t('എൻ്റെ കട പങ്കുവെക്കൂ', 'Share my shop')} /><a className="dc dbig" href={HELP}><i>📞</i>{t('RTOK-നെ വിളിക്കൂ', 'Call RTOK')}</a></div>
       <div className="dh">{t('വിൽപ്പന, 7 ദിവസം', 'Sales, last 7 days')}</div>
@@ -46,11 +53,34 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
   if (tab === 'orders') {
     const W = { pack: `o.status='new' and not o.packed`, send: `o.status='new' and o.packed`, way: `o.status='shipped'`, done: `o.status in ('delivered','cancelled')` };
     const [c] = await q(`select ${Object.entries(W).map(([k, w]) => `count(*) filter (where ${w})::int ${k === 'send' ? 'tosend' : k}`).join(', ')} from orders o where seller_id=$1`, [s.id]);
+    const rets = await q(`select r.*, o.code, o.buyer, o.address, o.pincode, o.price, o.qty, o.ship, o.commission, p.name, (select count(*)::int from return_photos h where h.order_id=r.order_id and h.n<10) pics
+      from returns r join orders o on o.id=r.order_id join products p on p.id=o.product_id where o.seller_id=$1 order by r.updated desc limit 100`, [s.id]);
+    const isNew = (r) => r.status === 'asked', closed = (r) => ['refunded', 'replaced', 'rejected'].includes(r.status);
+    const chips = (on) => <Chips base="/seller?tab=orders" on={on} items={[['pack', `${t('പാക്ക്', 'To pack')} ${c.pack}`], ['send', `${t('അയക്കാൻ', 'To send')} ${c.tosend}`], ['way', `${t('വഴിയിൽ', 'On the way')} ${c.way}`], ['done', `${t('കഴിഞ്ഞത്', 'Done')} ${c.done}`], ['ret', `${t('റിട്ടേൺ', 'Returns')} ${rets.filter((r) => !closed(r)).length}`]]} />;
+    if (f === 'ret') {
+      const Card = (r) => { const [cls, label] = badge(t, r.status); return (<div key={r.order_id} className="dc">
+        <Li icon="↩️" title={r.name} sub={`${r.code} · ${r.buyer} · ${rs(r.price * r.qty + r.ship)}`}><span className={'st ' + cls}>{label}</span></Li>
+        <div className="addr">{t('കാരണം', 'Reason')}: {t(...REASONS[r.reason])}{r.note && <>. “{r.note}”</>}<br />{t('കസ്റ്റമർ ചോദിക്കുന്നത്', 'Customer wants')}: {r.want === 'piece' ? t('പുതിയത്', 'a new piece') : t('പണം തിരികെ', 'money back')}{r.tracking && <><br />{r.courier}: {r.tracking}</>}</div>
+        <div className="pics">{Array.from({ length: r.pics }, (_, i) => <a key={i} href={`/return-photo/${r.order_id}/${i}`} target="_blank" rel="noreferrer"><img src={`/return-photo/${r.order_id}/${i}`} alt="" /></a>)}</div>
+        {!closed(r) && <div className="pct">{t('ഈ ഓർഡറിൻ്റെ കമ്മീഷൻ', 'Commission on this order')} {rs(r.commission)}<b style={{ color: '#A12F14' }}>{t('തടഞ്ഞുവെച്ചു', 'ON HOLD')}</b></div>}
+        {r.status !== 'rejected' && <Steps at={stepAt(r.status)} labels={stepLabels(t, r.want)} />}
+        {r.status === 'asked' && <><form action={sellerReturn} className="dacts"><To v="accept" id={r.order_id} /><button className="go">{t('റിട്ടേൺ സമ്മതിക്കുന്നു', 'Accept return')}</button></form>
+          <details className="fold"><summary className="dacts"><span className="ol">{t('ഞാൻ സമ്മതിക്കുന്നില്ല', 'I do not agree')}</span></summary><form action={sellerReturn}><To v="disagree" id={r.order_id} /><textarea className="f" name="note" required maxLength={400} rows={2} placeholder={t('കാരണം എഴുതൂ', 'Say why')} /><PhotoPick max={1} label={t('ഫോട്ടോ', 'Photo')} /><button className="go" style={{ width: '100%', marginTop: 8 }}>{t('RTOK-ന് അയക്കൂ', 'Send to RTOK')}</button></form></details>
+          <div className="dk" style={{ marginTop: 8 }}>{t('2 ദിവസത്തിൽ മറുപടി ഇല്ലെങ്കിൽ RTOK തീരുമാനിക്കും.', 'No reply in 2 days: RTOK decides.')}</div></>}
+        {r.status === 'sent' && <form action={sellerReturn} className="dacts"><To v="received" id={r.order_id} /><button className="go">{t('സാധനം കിട്ടി', 'Received')}</button></form>}
+        {r.status === 'received' && (r.want === 'piece' ? <form action={sellerReturn} className="dacts"><To v="replaced" id={r.order_id} /><button className="go">{t('പുതിയത് അയച്ചു', 'New piece sent')}</button></form>
+          : <div className="addr">{t(`കസ്റ്റമർക്ക് ${rs(r.price * r.qty + r.ship)} തിരികെ നൽകൂ. നൽകിയാൽ RTOK ഉറപ്പാക്കും.`, `Return ${rs(r.price * r.qty + r.ship)} to the customer. RTOK will confirm it.`)}</div>)}
+      </div>); };
+      const groups = [['new', t('പുതിയത്', 'New'), rets.filter(isNew)], ['progress', t('നടക്കുന്നത്', 'In progress'), rets.filter((r) => !isNew(r) && !closed(r))], ['closed', t('കഴിഞ്ഞത്', 'Closed'), rets.filter(closed)]];
+      return shell(t('റിട്ടേൺ', 'Returns'), t('ഭക്ഷണ സാധനങ്ങൾക്ക് റിട്ടേൺ ഇല്ല', 'Food items cannot be returned'), <>{chips('ret')}
+        {!rets.length && <div className="dc dk">{t('റിട്ടേൺ ഒന്നുമില്ല.', 'No returns.')}</div>}
+        {groups.filter((g) => g[2].length).map(([k, title, list]) => <div key={k} id={k}><div className="dh">{title} {list.length}</div>{list.map(Card)}</div>)}</>);
+    }
     const st = W[f] ? f : c.pack ? 'pack' : c.tosend ? 'send' : 'way';
     const rows = await q(`select o.*, p.name, (select count(*)::int from photos h where h.product_id=p.id) photos from orders o join products p on p.id=o.product_id where o.seller_id=$1 and ${W[st]} order by o.created desc limit 100`, [s.id]);
     const labels = [t('പുതിയത്', 'New'), t('പാക്ക്', 'Packed'), t('അയച്ചു', 'Sent'), t('എത്തി', 'Delivered')];
     return shell(t('ഓർഡറുകൾ', 'Orders'), t('ഓരോ ഘട്ടമായി ചെയ്യൂ', 'Follow the steps, one by one'), <>
-      <Chips base="/seller?tab=orders" on={st} items={[['pack', `${t('പാക്ക്', 'To pack')} ${c.pack}`], ['send', `${t('അയക്കാൻ', 'To send')} ${c.tosend}`], ['way', `${t('വഴിയിൽ', 'On the way')} ${c.way}`], ['done', `${t('കഴിഞ്ഞത്', 'Done')} ${c.done}`]]} />
+      {chips(st)}
       {!rows.length && <div className="dc dk">{t('ഇവിടെ ഓർഡർ ഇല്ല.', 'No orders here.')}</div>}
       {rows.map((o) => { const at = o.status === 'delivered' ? 4 : o.status === 'shipped' ? 3 : o.packed ? 2 : 0; return (<div key={o.id} className="dc">
         <div className="li">{o.photos ? <img className="dthumb" src={`/img/${o.product_id}/0`} alt="" /> : <div className="av">📦</div>}<div className="x"><b>{o.name} {o.unit} × {o.qty}</b><span className="m">{o.code} · {rs(o.price * o.qty + o.ship)} · {t('ക്യാഷ് ഓൺ ഡെലിവറി', 'Cash on delivery')}</span></div>
@@ -78,7 +108,7 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
       {rows.map((p) => { const tag = p.status === 'blocked' ? ['no', t('തടഞ്ഞു', 'Blocked')] : p.hidden ? ['no', t('മറച്ചു', 'Hidden')] : p.status === 'pending' ? ['w', t('കാത്ത്', 'Waiting')] : is.low(p) ? ['no', t('കുറവ്', 'Low')] : ['ok2', t('ലൈവ്', 'Live')];
         const F = (name, label, v, extra = {}) => <label className="pct wide">{label}<input name={name} defaultValue={v} {...extra} /></label>;
         return (<div key={p.id} className="dc"><div className="li">{p.photos ? <img className="dthumb" src={`/img/${p.id}/0`} alt="" /> : <div className="av">📦</div>}<div className="x"><b>{p.name} {p.unit}</b><span className="m">{t('താങ്കൾക്ക്', 'You get')} ₹{p.amount} · {t('സൈറ്റിലെ വില', 'Site price')} ₹{sellPrice(p.amount, pct)}</span></div><span className={'st ' + tag[0]}>{tag[1]}</span></div>
-          {!p.made_to_order && <form action={stockStep} className="pct"><input type="hidden" name="id" value={p.id} /><span>{t('സ്റ്റോക്ക്', 'Stock')}</span><span className="row" style={{ gap: 12 }}><button className="ol" name="d" value="-1" aria-label="Less">−</button><b>{p.stock}</b><button className="ol" name="d" value="1" aria-label="More">+</button></span></form>}
+          {!p.made_to_order && <div className="pct"><span>{t('സ്റ്റോക്ക്', 'Stock')}</span><span className="row" style={{ gap: 12 }}><form action={stockStep}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="d" value="-1" /><button className="ol" aria-label="Less">−</button></form><b>{p.stock}</b><form action={stockStep}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="d" value="1" /><button className="ol" aria-label="More">+</button></form></span></div>}
           <details className="fold"><summary className="dacts"><span className="ol">✏️ {t('എഡിറ്റ് / ഓഫർ', 'Edit / offer')}</span></summary>
             <form action={editProduct}><input type="hidden" name="id" value={p.id} />{F('name', t('പേര്', 'Name'), p.name, { required: true })}{F('amount', t('താങ്കൾക്ക് ₹', 'You get ₹'), p.amount, { required: true, inputMode: 'numeric' })}{F('mrp', t('പഴയ വില (ഓഫറിന്) ₹', 'Old price (for offer) ₹'), p.mrp || '', { inputMode: 'numeric' })}{F('ship', t('ഷിപ്പിംഗ് ₹', 'Shipping ₹'), p.ship, { required: true, inputMode: 'numeric' })}{F('stock', t('സ്റ്റോക്ക്', 'Stock'), p.stock, { inputMode: 'numeric' })}
               <textarea className="f" name="description" rows={3} defaultValue={p.description} style={{ marginTop: 10 }} aria-label="Description" /><div className="dk" style={{ margin: '6px 0' }}>{t('പേരോ വിവരണമോ മാറ്റിയാൽ വീണ്ടും അംഗീകാരം വേണം.', 'Changing the name or description needs approval again.')}</div><button className="go" style={{ width: '100%' }}>{t('സേവ്', 'Save')}</button></form></details>

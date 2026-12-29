@@ -1,29 +1,15 @@
 'use client';
-import { useRef, useState } from 'react';
-// crops the chosen picture to a small square on the phone before it is uploaded
-export default function PhotoPick({ save, src, L }) {
-  const form = useRef(null), data = useRef(null);
-  const [busy, setBusy] = useState(false);
-  const pick = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setBusy(true);
-    try {
-      const img = await createImageBitmap(file);
-      const c = document.createElement('canvas'), s = Math.min(img.width, img.height);
-      c.width = c.height = 320;
-      c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 320, 320);
-      data.current.value = c.toDataURL('image/jpeg', 0.82);
-      form.current.requestSubmit();
-    } catch { alert(L.bad); }
-    setBusy(false);
-  };
-  return (<form ref={form} action={save} className="pick">
-    <label aria-label={L.change}>
-      <i className="avatar big">{src ? <img src={src} alt="" /> : L.initial}</i>
-      <em><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#06431A" strokeWidth="2.2" strokeLinejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z" /></svg></em>
-      <input type="file" accept="image/*" onChange={pick} disabled={busy} hidden />
-    </label>
-    <input type="hidden" name="photo" ref={data} />
-  </form>);
+import { useState } from 'react';
+// photos are made small on the phone before they are sent
+const shrink = (file) => new Promise((res, rej) => {
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => { const k = Math.min(1, 900 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.72)); };
+  img.onerror = rej; img.src = url;
+});
+export default function PhotoPick({ max = 3, label, required }) {
+  const [imgs, setImgs] = useState([]);
+  const pick = async (e) => { const files = [...e.target.files]; e.target.value = ''; const out = []; for (const f of files) { try { out.push(await shrink(f)); } catch { } } setImgs((x) => [...x, ...out].slice(0, max)); };
+  return (<div className="pics">
+    {imgs.map((src, i) => <button type="button" key={i} onClick={() => setImgs((x) => x.filter((_, j) => j !== i))} aria-label="Remove photo"><img src={src} alt="" /><input type="hidden" name="photo" value={src} /></button>)}
+    {imgs.length < max && <label>📷 {label}<input type="file" accept="image/*" multiple={max > 1} onChange={pick} required={required && !imgs.length} /></label>}</div>);
 }

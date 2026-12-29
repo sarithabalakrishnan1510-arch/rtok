@@ -1,4 +1,5 @@
 const M = {
+  retbad: ['അപേക്ഷ അയക്കാനായില്ല. ഒരു ഫോട്ടോ നിർബന്ധമാണ്.', 'Could not send the request. At least one photo is needed.'],
   nodb: ['ഡാറ്റാബേസ് ഇതുവരെ ബന്ധിപ്പിച്ചിട്ടില്ല.', 'The database is not connected yet.'],
   bad: ['വിവരങ്ങൾ ശരിയായി പൂരിപ്പിക്കൂ (പാസ്‌വേഡ് കുറഞ്ഞത് 8 അക്ഷരം).', 'Please check the details (password: 8+ characters).'],
   exists: ['ഈ ഫോൺ നമ്പർ നേരത്തെ രജിസ്റ്റർ ചെയ്തിട്ടുണ്ട്.', 'This phone number is already registered.'],

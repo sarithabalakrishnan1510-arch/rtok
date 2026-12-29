@@ -5,14 +5,17 @@ import { commission } from '../../lib/data';
 import { customCats } from '../../lib/cats';
 import { SELLS, json, clean, sellPrice } from '../../lib/util';
 import { week, today, notRefunded, monthOf } from '../../lib/stats';
+import { adminReturn } from '../returnActions';
+import { REASONS, badge, stepAt, stepLabels } from '../../lib/returns';
 import { Header } from '../../components/ui';
 import Notify from '../../components/Notify';
 import { notifyText } from '../../lib/notifyText';
 import Msg from '../../components/Msg';
-import { Top, Kpi, Li, Chips, DNav, rs } from '../../components/dash';
+import { Top, Kpi, Li, Chips, DNav, rs, Steps } from '../../components/dash';
 import { adminLogin, adminSet, adminSetup } from '../actions';
 export const dynamic = 'force-dynamic';
 export const metadata = { robots: { index: false } };
+const Ret = ({ id, v, label, cls = 'ol' }) => (<form action={adminReturn}><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={v} /><button className={cls}>{label}</button></form>);
 const Act = ({ kind, id, to, label, cls = 'ol' }) => (<form action={adminSet}><input type="hidden" name="kind" value={kind} /><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={to} /><button className={cls}>{label}</button></form>);
 const Kyc = ({ k, t, docs, DOC }) => (<details className="kyc"><summary>{t('മുഴുവൻ വിവരം', 'Full details')}</summary><div className="mut">
   {k.email}{k.whatsapp && <> · WhatsApp: {k.whatsapp}</>}<br />{t('വിൽക്കുന്നത്', 'Sells')}: {json(k.cats, []).map((c) => SELLS.find((x) => x[0] === c)?.[1]).join(', ')}{k.other_cat && ` (${k.other_cat})`}<br />
@@ -55,7 +58,7 @@ export default async function Admin({ searchParams }) {
     (select count(*)::int from products where status='pending') pp, (select count(*)::int from products) pa,
     (select count(*)::int from orders where complaint<>'' and status<>'cancelled') cm,
     (select count(*)::int from orders where status='new' and created < now() - interval '2 days') late,
-    (select count(*)::int from returns where status in ('asked','disputed','received')) ret`))[0];
+    (select count(*)::int from returns where status in ('disputed','received') or (status='asked' and created < now() - interval '2 days')) ret`))[0];
   const NAV = [['home', '🏠', t('ഹോം', 'Home')], ['sellers', '👥', t('സെല്ലർ', 'Sellers')], ['products', '📦', t('ഉൽപ്പന്നം', 'Products')], ['orders', '🧾', t('ഓർഡർ', 'Orders')], ['payments', '💰', t('പേയ്മെൻ്റ്', 'Payments')]];
   const shell = (title, sub, children) => (<div className="dash"><Top title={title} sub={sub} lang={lang} help={['/admin?tab=more', '⚙️', t('കൂടുതൽ', 'More')]} /><div className="dwrap"><Msg m={m} t={t} />{children}</div><DNav base="/admin" on={tab === 'more' ? 'home' : tab} items={NAV} /></div>);
   const search = (ph) => <form action="/admin"><input type="hidden" name="tab" value={tab} />{f && <input type="hidden" name="f" value={f} />}<input className="dsearch" name="s" defaultValue={s} placeholder={'🔍 ' + ph} aria-label={ph} /></form>;
@@ -127,12 +130,35 @@ export default async function Admin({ searchParams }) {
     const counts = Object.fromEntries((await q('select status, count(*)::int c from orders group by status')).map((x) => [x.status, x.c]));
     const st = ['new', 'shipped', 'delivered', 'cancelled', 'complaint', 'late', 'returns'].includes(f) ? f : 'new';
     const W = { complaint: `o.complaint<>''`, late: `o.status='new' and o.created < now() - interval '2 days'`, returns: 'false' }[st] || `o.status='${st}'`;
+    const rets = await q(`select r.*, o.code, o.buyer, o.phone, o.price, o.qty, o.ship, p.name, s.shop, s.phone sphone, (select count(*)::int from return_photos h where h.order_id=r.order_id and h.n<10) pics, (select count(*)::int from return_photos h where h.order_id=r.order_id and h.n=10) spic
+      from returns r join orders o on o.id=r.order_id join products p on p.id=o.product_id join sellers s on s.id=o.seller_id order by r.updated desc limit 200`);
+    const closed = (r) => ['refunded', 'replaced', 'rejected'].includes(r.status), decide = (r) => r.status === 'disputed' || (r.status === 'asked' && Date.now() - new Date(r.created) > 2 * 864e5);
+    const tabs = <Chips base="/admin?tab=orders" on={st} items={[['new', `${t('പുതിയത്', 'New')} ${counts.new || 0}`], ['shipped', `${t('അയച്ചത്', 'Shipped')} ${counts.shipped || 0}`], ['delivered', `${t('എത്തി', 'Delivered')} ${counts.delivered || 0}`], ['cancelled', `${t('റദ്ദ്', 'Cancelled')} ${counts.cancelled || 0}`], ['returns', `${t('റിട്ടേൺ', 'Returns')} ${rets.filter((r) => !closed(r)).length}`], ['complaint', `${t('പരാതി', 'Complaints')} ${n.cm}`], ['late', `${t('വൈകി', 'Late')} ${n.late}`]]} />;
+    if (st === 'returns') {
+      const pic = (r, i, label) => <a key={i} href={`/return-photo/${r.order_id}/${i}`} target="_blank" rel="noreferrer" title={label}><img src={`/return-photo/${r.order_id}/${i}`} alt={label} /></a>;
+      const Card = (r) => { const [cls, label] = badge(t, r.status); return (<div key={r.order_id} className="dc">
+        <Li icon="↩️" title={`${r.name} · ${rs(r.price * r.qty + r.ship)}`} sub={`${r.code} · ${r.shop}`}><span className={'st ' + cls}>{label}</span></Li>
+        <div className="addr"><b>{t('കസ്റ്റമർ', 'Customer')} ({r.buyer}):</b> {t(...REASONS[r.reason])}{r.note && `. ${r.note}`} · {r.want === 'piece' ? t('പുതിയത് വേണം', 'wants a new piece') : t('പണം തിരികെ വേണം', 'wants money back')}{r.seller_note && <><br /><b>{t('സെല്ലർ', 'Seller')}:</b> {r.seller_note}</>}{r.tracking && <><br />{r.courier}: {r.tracking}</>}</div>
+        <div className="pics">{Array.from({ length: r.pics }, (_, i) => pic(r, i, 'customer'))}{r.spic > 0 && pic(r, 10, 'seller')}</div>
+        {r.status !== 'rejected' && <Steps at={stepAt(r.status)} labels={stepLabels(t, r.want)} />}
+        <div className="dacts">
+          {['asked', 'disputed'].includes(r.status) && <><Ret id={r.order_id} v="allow" cls="go" label={t('റിട്ടേൺ അനുവദിക്കൂ', 'Allow return')} /><Ret id={r.order_id} v="reject" label={t('നിരസിക്കൂ', 'Reject')} /></>}
+          {r.status === 'rejected' && <Ret id={r.order_id} v="allow" label={t('വീണ്ടും അനുവദിക്കൂ', 'Allow after all')} />}
+          {r.status === 'received' && <Ret id={r.order_id} v={r.want === 'piece' ? 'replaced' : 'refunded'} cls="go" label={r.want === 'piece' ? t('പുതിയത് അയച്ചു', 'New piece sent') : t(`${rs(r.price * r.qty + r.ship)} തിരികെ നൽകി`, 'Mark refunded')} />}
+        </div>
+        {!closed(r) && <div className="dacts"><a className="ol" href={`tel:+91${r.phone}`}>📞 {t('കസ്റ്റമർ', 'Call customer')}</a><a className="ol" href={`tel:+91${r.sphone}`}>📞 {t('സെല്ലർ', 'Call seller')}</a></div>}
+      </div>); };
+      const groups = [['decide', t('തീരുമാനിക്കണം', 'Decide'), rets.filter(decide)], ['due', t('പണം / പുതിയത് നൽകണം', 'Refund due'), rets.filter((r) => r.status === 'received')], ['open', t('നടക്കുന്നത്', 'Open'), rets.filter((r) => !closed(r) && !decide(r) && r.status !== 'received')], ['closed', t('കഴിഞ്ഞത്', 'Closed'), rets.filter(closed)]];
+      return shell(t('റിട്ടേൺ', 'Returns'), t('അന്തിമ തീരുമാനം താങ്കളുടേത്', 'Final decision is yours'), <>{tabs}
+        {!rets.length && <div className="dc dk">{t('റിട്ടേൺ ഒന്നുമില്ല.', 'No returns.')}</div>}
+        {groups.filter((g) => g[2].length).map(([k, title, list]) => <div key={k}><div className="dh">{title} {list.length}</div>{list.map(Card)}</div>)}</>);
+    }
     const rows = await q(`select o.*, p.name, s.shop, s.phone sphone from orders o join products p on p.id=o.product_id join sellers s on s.id=o.seller_id
       where ${W} and ($1='' or o.code ilike $2 or o.phone like $2) order by o.created desc limit 100`, [s, like]);
     const S = { new: ['w', t('പുതിയത്', 'New')], shipped: ['ok2', t('അയച്ചു', 'Shipped')], delivered: ['ok2', t('എത്തി', 'Delivered')], cancelled: ['no', t('റദ്ദാക്കി', 'Cancelled')] };
     return shell(t('ഓർഡറുകൾ', 'Orders'), '', <>
       {search(t('ഓർഡർ നമ്പർ അല്ലെങ്കിൽ ഫോൺ', 'Search order number or phone'))}
-      <Chips base="/admin?tab=orders" on={st} items={[['new', `${t('പുതിയത്', 'New')} ${counts.new || 0}`], ['shipped', `${t('അയച്ചത്', 'Shipped')} ${counts.shipped || 0}`], ['delivered', `${t('എത്തി', 'Delivered')} ${counts.delivered || 0}`], ['cancelled', `${t('റദ്ദ്', 'Cancelled')} ${counts.cancelled || 0}`], ['complaint', `${t('പരാതി', 'Complaints')} ${n.cm}`], ['late', `${t('വൈകി', 'Late')} ${n.late}`]]} />
+      {tabs}
       {!rows.length && <div className="dc dk">{t('ഒന്നുമില്ല.', 'Nothing here.')}</div>}
       {rows.map((o) => (<div key={o.id} className="dc"><Li title={`${o.code} · ${rs(o.price * o.qty + o.ship)}`} sub={`${o.name} ${o.unit} × ${o.qty} · ${o.shop}`}><span className={'st ' + (o.complaint ? 'no' : S[o.status][0])}>{o.complaint ? t('പരാതി', 'Complaint') : S[o.status][1]}</span></Li>
         <div className="addr">{o.buyer} · {o.phone} · {t('കമ്മീഷൻ', 'commission')} ₹{o.commission}{o.tracking && <><br />{o.courier}: {o.tracking}</>}{o.complaint && <><br />⚠ {o.complaint}</>}</div>
@@ -143,7 +169,7 @@ export default async function Admin({ searchParams }) {
 
   if (tab === 'payments') {
     const due = await q(`select s.id, s.shop, sum(o.commission)::int v, count(*)::int n from orders o join sellers s on s.id=o.seller_id where o.status='delivered' and not o.paid and o.commission>0
-      and not exists(select 1 from returns r where r.order_id=o.id and r.status<>'rejected') group by s.id, s.shop order by v desc`);
+      and not exists(select 1 from returns r where r.order_id=o.id and r.status not in ('rejected','replaced')) group by s.id, s.shop order by v desc`);
     const [got] = await q('select coalesce(sum(commission),0)::int v from orders where paid');
     const hist = await q(`select s.shop, to_char(coalesce(o.paid_at,o.created) at time zone 'Asia/Kolkata','DD Mon') d, sum(o.commission)::int v, max(coalesce(o.paid_at,o.created)) m from orders o join sellers s on s.id=o.seller_id where o.paid group by s.shop, d order by m desc limit 30`);
     return shell(t('പേയ്മെൻ്റ്', 'Payments'), t('കമ്മീഷൻ', 'Commission'), <>
@@ -162,7 +188,7 @@ export default async function Admin({ searchParams }) {
   const top = await q(`select p.name, s.district, sum(o.qty)::int n, sum(o.price*o.qty)::int v from orders o join products p on p.id=o.product_id join sellers s on s.id=o.seller_id where o.status<>'cancelled' and ${monthOf('o.created')} group by p.name, s.district order by v desc limit 5`);
   const Fold = ({ icon, title, sub, children }) => (<details className="dc fold"><summary><Li icon={icon} title={title} sub={sub}><span className="ol">{t('തുറക്കൂ', 'Open')}</span></Li></summary>{children}</details>);
   return shell(t('കൂടുതൽ', 'More tools'), 'Admin', <>
-    <div className="dc"><Li icon="⚠" title={t('പരാതി, റിട്ടേൺ', 'Complaints and returns')} sub={t(`${n.cm + n.ret} തുറന്നത്`, `${n.cm + n.ret} open`)}><a className="go" href="/admin?tab=orders&f=complaint">{t('തുറക്കൂ', 'Open')}</a></Li>
+    <div className="dc"><Li icon="⚠" title={t('പരാതി, റിട്ടേൺ', 'Complaints and returns')} sub={t(`${n.cm + n.ret} തുറന്നത്`, `${n.cm + n.ret} open`)}><a className="go" href={n.ret ? "/admin?tab=orders&f=returns" : "/admin?tab=orders&f=complaint"}>{t("തുറക്കൂ", "Open")}</a></Li>
       <Li icon="⏰" title={t('വൈകിയ ഓർഡർ', 'Late orders')} sub={t(`${n.late} എണ്ണം`, `${n.late} not sent after 2 days`)}><a className="ol" href="/admin?tab=orders&f=late">{t('തുറക്കൂ', 'Open')}</a></Li></div>
     <Fold icon="🖼️" title={t('ഹോം പേജ് ഓഫർ ബാനർ', 'Home page offer banner')} sub={banner?.value || t('ഇപ്പോൾ ഇല്ല', 'Off')}><form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><input type="hidden" name="kind" value="banner" /><input className="f" name="text" defaultValue={banner?.value} maxLength={120} placeholder={t('ഉദാ: ക്രിസ്മസ് ഓഫർ', 'e.g. New Year offers are here')} /><button className="go">{t('സേവ് (കാലിയാക്കിയാൽ മാറും)', 'Save (empty removes it)')}</button></form></Fold>
     <Fold icon="⭐" title={t('കസ്റ്റമർ റിവ്യൂ', 'Customer reviews')} sub={t('തെറ്റായതോ മോശമായതോ മറയ്ക്കാം', 'Hide wrong or rude ones')}>{reviews.length ? reviews.map((r) => <Li key={r.order_id} title={`${'★'.repeat(r.stars)} ${r.name} · ${r.pname}`} sub={r.body}><Act kind="review" id={r.order_id} to={r.hidden ? 'show' : 'hide'} label={r.hidden ? t('കാണിക്കൂ', 'Show') : t('മറയ്ക്കൂ', 'Hide')} /></Li>) : <div className="dk">{t('റിവ്യൂ ഇല്ല.', 'No reviews yet.')}</div>}</Fold>
