@@ -179,13 +179,13 @@ async function decideSeller(id, to, f) {
   let reason = '';
   if (to === 'live') {
     if (s.status === 'pending') {
-      const need = s.kyc ? ['pan', 'acc', 'gst', 'phone', ...(s.fssai ? ['fssai'] : [])] : ['phone'];
-      if (need.some((k) => f.get('ck_' + k) !== 'on')) back('/admin?tab=sellers', 'checks');
+      const need = s.kyc ? ['phone', 'addr', 'pan', 'acc', ...(s.fssai ? ['fssai'] : [])] : ['phone'];
+      if (need.some((k) => f.get('ck_' + k) !== 'on')) back(`/admin?tab=sellers&app=${id}`, 'checks');
     } else if (s.status !== 'blocked') return;
   } else if (to === 'rejected') {
     reason = clean(f.get('reason'), 300);
     if (s.status !== 'pending') return;
-    if (!reason) back('/admin?tab=sellers', 'reason');
+    if (!reason) back(`/admin?tab=sellers&app=${id}`, 'reason');
   } else if (to !== 'blocked') return;
   await q('update sellers set status=$1, reason=$2 where id=$3', [to, reason, id]);
   const [title, body] = to === 'live' ? ['Your RTOK shop is approved ✓', `${s.shop}: you can add products now.`]
@@ -197,7 +197,11 @@ async function decideSeller(id, to, f) {
 export async function adminSet(f) {
   await need('admin', '/admin');
   const kind = f.get('kind'), id = int(f.get('id'), 1, 2e9), to = clean(f.get('to'), 20);
-  if (kind === 'seller') await decideSeller(id, to, f);
+  if (kind === 'seller') {
+    await decideSeller(id, to, f);
+    // from the application page, go back to the seller list
+    if (f.get('from') === 'app') { revalidatePath('/admin'); back('/admin?tab=sellers', 'saved'); }
+  }
   if (kind === 'product' && ['live', 'blocked'].includes(to)) await q('update products set status=$1 where id=$2', [to, id]);
   if (kind === 'order' && ['delivered', 'cancelled'].includes(to)) {
     // a paid order that is cancelled goes back to the buyer first; if the refund fails the order stays as it is

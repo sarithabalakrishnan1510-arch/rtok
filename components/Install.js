@@ -28,7 +28,7 @@ export function InstallBar({ L }) {
   const s = useInstall();
   const [shut, setShut] = useState(true);
   useEffect(() => { try { setShut(Date.now() < Number(localStorage.getItem('rtokNoInstall') || 0)); } catch { setShut(false); } }, []);
-  if (shut || s.installed || !(s.ready || s.ios) || path.startsWith('/product/') || path === '/cart') return null;
+  if (shut || s.installed || !(s.ready || s.ios) || path.startsWith('/admin') || path.startsWith('/product/') || path === '/cart') return null;
   const close = () => { try { localStorage.setItem('rtokNoInstall', String(Date.now() + 3 * 864e5)); } catch {} setShut(true); };
   return (<div className="ibar">
     <img src="/icon-192.png" alt="" />
@@ -41,4 +41,9 @@ export function InstallRow({ L, children }) {
   const s = useInstall();
   if (s.installed) return null;
   return <button type="button" onClick={() => install(s.ios, L)}>{children}<b>{L.row}</b><em>›</em></button>;
+}
+export function InstallCard({ L, children }) {
+  const s = useInstall();
+  if (s.installed) return null;
+  return (<div className="dc hero"><div className="li">{children}<button type="button" className="go" onClick={() => install(s.ios, L)}>{L.btn}</button></div></div>);
 }

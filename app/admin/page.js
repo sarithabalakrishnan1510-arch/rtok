@@ -3,7 +3,7 @@ import { q, hasDb } from '../../lib/db';
 import { session } from '../../lib/auth';
 import { commission } from '../../lib/data';
 import { customCats } from '../../lib/cats';
-import { SELLS, json, clean, sellPrice } from '../../lib/util';
+import { clean, sellPrice } from '../../lib/util';
 import { week, today, notRefunded, monthOf } from '../../lib/stats';
 import { adminReturn } from '../returnActions';
 import { REASONS, badge, stepAt, stepLabels } from '../../lib/returns';
@@ -16,35 +16,21 @@ import { notifyText } from '../../lib/notifyText';
 import Msg from '../../components/Msg';
 import { Top, Kpi, Li, Chips, DNav, rs, Steps } from '../../components/dash';
 import { adminLogin, adminSet, adminSetup } from '../actions';
+import { headers } from 'next/headers';
+import { ADMIN_HOST, isAdminHost } from '../../lib/adminHost';
+import { installText } from '../../lib/install';
+import AdminInstall from '../../components/AdminInstall';
+import Application from './Application';
 export const dynamic = 'force-dynamic';
 export const metadata = { robots: { index: false } };
 const Ret = ({ id, v, label, cls = 'ol' }) => (<form action={adminReturn}><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={v} /><button className={cls}>{label}</button></form>);
 const Act = ({ kind, id, to, label, cls = 'ol' }) => (<form action={adminSet}><input type="hidden" name="kind" value={kind} /><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={to} /><button className={cls}>{label}</button></form>);
-const Kyc = ({ k, t, docs, DOC }) => (<details className="kyc"><summary>{t('മുഴുവൻ വിവരം', 'Full details')}</summary><div className="mut">
-  {k.email}{k.whatsapp && <> · WhatsApp: {k.whatsapp}</>}<br />{t('വിൽക്കുന്നത്', 'Sells')}: {json(k.cats, []).map((c) => SELLS.find((x) => x[0] === c)?.[1]).join(', ')}{k.other_cat && ` (${k.other_cat})`}<br />
-  {k.house}, {k.pincode}<br />PAN: {k.pan} · {k.gst_type === 'enrol' ? 'Enrolment ID' : 'GSTIN'}<br />{t('അക്കൗണ്ട്', 'Account')}: {k.acc_name} · {k.acc_no} · {k.ifsc}{k.upi && <><br />UPI: {k.upi}</>}<br />
-  {docs.map((d) => <a key={d.kind} href={`/doc/${k.seller_id}/${d.kind}`} target="_blank" rel="noreferrer" style={{ marginRight: 12 }}>📎 {DOC[d.kind]}</a>)}</div></details>);
-// each item has to be ticked before a seller can be approved
-const Check = ({ s, k, has, t }) => {
-  const doc = (kind) => has.includes(kind) && <a href={`/doc/${s.id}/${kind}`} target="_blank" rel="noreferrer"> 📎</a>;
-  const rows = [k && ['pan', <>PAN: {k.pan} – {t('പേര് ഒത്തുപോകുന്നു', 'name matches')}{doc('pan')}</>],
-    k && ['acc', <>{t('ബാങ്ക്', 'Bank')}: {k.acc_no} · {k.ifsc}{doc('cheque')}</>],
-    k && ['gst', <>{k.gst_type === 'enrol' ? 'Enrolment ID' : 'GSTIN'}: {s.gst} – <a href="https://services.gst.gov.in/services/searchtp" target="_blank" rel="noreferrer">{t('GST സൈറ്റിൽ നോക്കി', 'checked on GST site')}</a></>],
-    k && s.fssai && ['fssai', <>FSSAI: {s.fssai} – <a href="https://foscos.fssai.gov.in/" target="_blank" rel="noreferrer">{t('FoSCoS-ൽ നോക്കി', 'checked on FoSCoS')}</a>{doc('fssai')}</>],
-    ['phone', <>{t('വിളിച്ച് ഉറപ്പാക്കി', 'Called and confirmed')}: <a href={`tel:+91${s.phone}`}>📞 {s.phone}</a></>]].filter(Boolean);
-  return (<div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '8px 0' }}>
-    <form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><input type="hidden" name="kind" value="seller" /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="to" value="live" />
-      {rows.map(([key, label]) => <label key={key} className="chk"><input type="checkbox" name={'ck_' + key} required /><span>{label}</span></label>)}
-      <button className="btn g">{t('അംഗീകരിക്കുക', 'Approve')}</button></form>
-    <form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><input type="hidden" name="kind" value="seller" /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="to" value="rejected" />
-      <textarea className="f" name="reason" rows={2} required maxLength={300} placeholder={t('തള്ളാനുള്ള കാരണം (സെല്ലർ ഇത് കാണും)', 'Reason for rejecting (the seller sees this)')} />
-      <button className="btn">{t('കാരണം സഹിതം തള്ളുക', 'Reject with this reason')}</button></form></div>);
-};
 const wa = (ph, text) => `https://wa.me/91${ph}?text=${encodeURIComponent(text)}`;
 export default async function Admin({ searchParams }) {
   const sp = await searchParams, m = sp.m;
   const { lang, t } = await getT();
   const ok = hasDb && (await session('admin')) !== null;
+  const install = <AdminInstall here={isAdminHost((await headers()).get('host'))} url={`https://${ADMIN_HOST}/admin`} L={{ ...installText(t), title: t('RTOK Admin ഇൻസ്റ്റാൾ ചെയ്യൂ', 'Install RTOK Admin'), sub: t('ഫോണിൽ വേറെ ഐക്കണായി', 'Separate icon on your phone'), open: t('തുറക്കൂ', 'Open') }} />;
   if (!ok) {
     const first = hasDb && !process.env.ADMIN_PASSWORD && !(await q(`select 1 from settings where key='admin'`)).length;
     return (<><Header lang={lang} title="Admin" /><Msg m={m} t={t} />
@@ -52,7 +38,8 @@ export default async function Admin({ searchParams }) {
       <form className="sec" action={first ? adminSetup : adminLogin}>
         {first && <h2>{t('ആദ്യമായി: അഡ്മിൻ പാസ്‌വേഡ് ഉണ്ടാക്കൂ', 'First time: create the admin password')}</h2>}
         <input className="f" name="pass" type="password" required minLength={first ? 10 : undefined} autoComplete={first ? 'new-password' : 'current-password'} placeholder={first ? t('പുതിയ പാസ്‌വേഡ് (10+ അക്ഷരം)', 'New password (10+ characters)') : t('പാസ്‌വേഡ്', 'Password')} />
-        <button className="btn g">{first ? t('സേവ് ചെയ്യൂ', 'Save') : t('ലോഗിൻ', 'Log in')}</button></form></>);
+        <button className="btn g">{first ? t('സേവ് ചെയ്യൂ', 'Save') : t('ലോഗിൻ', 'Log in')}</button></form>
+      <div style={{ padding: '0 12px' }}>{install}</div></>);
   }
   const tab = ['sellers', 'products', 'orders', 'payments', 'more'].includes(sp.tab) ? sp.tab : 'home';
   const f = clean(sp.f, 12), s = clean(sp.s, 40), like = '%' + s + '%';
@@ -75,6 +62,7 @@ export default async function Admin({ searchParams }) {
       n.cm && ['⚠', t(`${n.cm} പരാതി`, `${n.cm} customer complaint(s)`), t('ഓർഡർ നോക്കൂ', 'See the order'), '/admin?tab=orders&f=complaint'],
       n.late && ['⏰', t(`${n.late} ഓർഡർ വൈകി`, `${n.late} late order(s)`), t('2 ദിവസമായി അയച്ചിട്ടില്ല', 'Not sent for 2 days'), '/admin?tab=orders&f=late']].filter(Boolean);
     return shell('RTOK Admin', t('ഡാഷ്‌ബോർഡ്', 'Dashboard'), <>
+      {install}
       <div className="g2"><Kpi hero label={t('ഇന്നത്തെ വിൽപ്പന', "Today's sales")} value={rs(td.v)} sub={t(`${td.n} ഓർഡർ`, `${td.n} orders`)} /><Kpi hero label={t('എൻ്റെ കമ്മീഷൻ', 'My commission')} value={rs(c.v)} sub={t('ഈ മാസം', 'this month')} />
         <Kpi label={t('സെല്ലർമാർ', 'Sellers')} value={n.sa} sub={t(`${n.sp} കാത്ത്`, `${n.sp} waiting`)} /><Kpi label={t('ഉൽപ്പന്നങ്ങൾ', 'Products')} value={n.pa} sub={t(`${n.pp} കാത്ത്`, `${n.pp} waiting`)} /></div>
       <div className="dh">{t('താങ്കൾ ചെയ്യേണ്ടത്', 'Needs your action')}</div>
@@ -84,15 +72,15 @@ export default async function Admin({ searchParams }) {
       <Notify role="admin" L={notifyText(t)} /></>);
   }
 
+  if (tab === 'sellers' && sp.app) return <Application id={Number(sp.app)} m={m} t={t} wa={wa} />;
+
   if (tab === 'sellers') {
     const counts = Object.fromEntries((await q('select status, count(*)::int c from sellers group by status')).map((x) => [x.status, x.c]));
     const sellers = await q(`select s.*, (select count(*)::int from products p where p.seller_id=s.id) np,
       coalesce((select sum(price*qty+ship) from orders o where o.seller_id=s.id and o.status='delivered'),0)::int sales,
       coalesce((select sum(${get}) from orders o where o.seller_id=s.id and ${ready}),0)::int due
       from sellers s where ($1='' or s.status=$1) and ($2='' or s.shop ilike $3 or s.name ilike $3 or s.phone like $3) order by (status='pending') desc, created desc limit 100`, [['pending', 'live', 'blocked', 'rejected'].includes(f) ? f : '', s, like]);
-    const kycs = Object.fromEntries((await q(`select k.*, c.email from seller_kyc k join sellers s on s.id=k.seller_id left join customers c on c.id=s.customer_id`)).map((k) => [k.seller_id, k]));
-    const docs = await q('select seller_id, kind from seller_docs');
-    const DOC = { fssai: 'FSSAI', pan: 'PAN', cheque: t('ചെക്ക് / പാസ്‌ബുക്ക്', 'Cheque / passbook'), address: t('വിലാസ തെളിവ്', 'Address proof'), sign: t('ഒപ്പ്', 'Signature') };
+    const kycs = Object.fromEntries((await q('select seller_id, whatsapp, other_cat from seller_kyc')).map((k) => [k.seller_id, k]));
     const extra = await customCats();
     const TAG = { pending: ['w', t('കാത്ത്', 'Waiting')], live: ['ok2', t('ലൈവ്', 'Live')], blocked: ['no', t('തടഞ്ഞു', 'Blocked')], rejected: ['no', t('തള്ളി', 'Rejected')] };
     return shell(t('സെല്ലർമാർ', 'Sellers'), t(`${n.sa} സെല്ലർ`, `${n.sa} sellers`), <>
@@ -104,11 +92,10 @@ export default async function Admin({ searchParams }) {
         {x.status === 'live' && <><form action={adminSet} className="pct"><input type="hidden" name="kind" value="sellerpct" /><input type="hidden" name="id" value={x.id} /><span>{t('ഈ സെല്ലറുടെ കമ്മീഷൻ %', 'Commission % for this seller')}</span><span className="row" style={{ gap: 6 }}><input name="to" defaultValue={x.pct ?? ''} placeholder={String(pct)} inputMode="numeric" aria-label="Commission" /><button className="go">✓</button></span></form>
           <div className="pct"><span>{t('വിൽപ്പന', 'Sales')} {rs(x.sales)} · {t('നൽകാനുള്ളത്', 'to pay')}</span><b style={{ color: '#A12F14' }}>{rs(x.due)}</b></div></>}
         {x.status === 'rejected' && <div className="addr">{t('തള്ളിയ കാരണം', 'Rejected because')}: {x.reason}</div>}
-        {x.status === 'pending' && <details className="fold"><summary className="dacts"><span className="go">{t('പരിശോധിച്ച് അംഗീകരിക്കൂ', 'Check & approve')}</span></summary><Check s={x} k={kycs[x.id]} has={docs.filter((d) => d.seller_id === x.id).map((d) => d.kind)} t={t} /></details>}
+        {x.status === 'pending' && <div className="dacts"><a className="go" href={`/admin?tab=sellers&app=${x.id}`}>{t('പരിശോധിച്ച് അംഗീകരിക്കൂ', 'Check & approve')}</a></div>}
         {kycs[x.id]?.other_cat && !extra.some((c) => c[1] === kycs[x.id].other_cat) && <form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 10 }}><input type="hidden" name="kind" value="category" /><input type="hidden" name="id" value={x.id} />
           <b style={{ fontSize: 13 }}>{t('പുതിയ കാറ്റഗറി അപേക്ഷ', 'New category request')}</b><input className="f" name="ml" defaultValue={kycs[x.id].other_cat} maxLength={30} aria-label="Category name" /><input className="f" name="en" placeholder={t('ഇംഗ്ലീഷ് പേര് (വേണമെങ്കിൽ)', 'English name (optional)')} maxLength={30} /><button className="ol">{t('കാറ്റഗറി ചേർക്കുക', 'Add category')}</button></form>}
-        {kycs[x.id] && <Kyc k={kycs[x.id]} t={t} docs={docs.filter((d) => d.seller_id === x.id)} DOC={DOC} />}
-        <div className="dacts"><a className="ol" href={`tel:+91${x.phone}`}>📞 {t('വിളിക്കൂ', 'Call')}</a>
+        <div className="dacts">{x.status !== 'pending' && <a className="ol" href={`/admin?tab=sellers&app=${x.id}`}>{t('മുഴുവൻ വിവരം', 'Full details')}</a>}<a className="ol" href={`tel:+91${x.phone}`}>📞 {t('വിളിക്കൂ', 'Call')}</a>
           {x.status !== 'pending' && <a className="ol" target="_blank" rel="noreferrer" href={wa(kycs[x.id]?.whatsapp || x.phone, x.status === 'live' ? `RTOK: Your shop "${x.shop}" is approved. You can add products now: https://rtok.vercel.app/seller` : x.status === 'rejected' ? `RTOK: Your application needs a correction: ${x.reason}. Please correct and send again: https://rtok.vercel.app/seller` : `RTOK: ${x.shop}`)}>WhatsApp</a>}
           {x.status === 'blocked' && <Act kind="seller" id={x.id} to="live" label={t('തടസ്സം നീക്കുക', 'Unblock')} />}{x.status === 'live' && <Act kind="seller" id={x.id} to="blocked" label={t('തടയുക', 'Block')} />}</div>
       </div>))}</>);

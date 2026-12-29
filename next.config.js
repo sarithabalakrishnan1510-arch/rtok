@@ -1,1 +1,1 @@
-module.exports = { experimental: { serverActions: { bodySizeLimit: '4mb' } }, serverExternalPackages: ['@electric-sql/pglite'] };
+module.exports = { redirects: async () => [{ source: '/', has: [{ type: 'host', value: 'rtok-admin.vercel.app' }], destination: '/admin', permanent: false }], experimental: { serverActions: { bodySizeLimit: '4mb' } }, serverExternalPackages: ['@electric-sql/pglite'] };

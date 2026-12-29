@@ -192,3 +192,7 @@ button.dbig{border:1px solid var(--ln);font-family:inherit;font-weight:800;font-
 .dacts>form{flex:1;display:flex}.dacts>form>button{flex:1;justify-content:center}.pct form button{min-width:34px}.dacts:empty{display:none}
 .pct.wide input[name=utr]{flex:1;min-width:0;margin-right:8px}
 .cartwrap .payopt,.payopt.on{display:flex;align-items:center;min-height:52px}
+.arow{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #EEF0EC;font-size:13px}.arow:first-child{border:0}.arow span{color:#5B6B5E;font-weight:600;flex:none}.arow b{text-align:right;overflow-wrap:anywhere;min-width:0}
+.atick{display:flex;gap:9px;align-items:center;background:#F1F6F0;border-radius:10px;padding:10px;margin-top:8px;font-size:12px;font-weight:800;color:#06431A}.atick input{width:19px;height:19px;accent-color:#06431A;flex:none}
+.adoc{display:block;margin:8px 0 2px;border:1px solid #DDE1DA;border-radius:12px;overflow:hidden;background:#F7F8F5;text-align:center}.adoc img{display:block;width:100%;height:170px;object-fit:contain}.adoc i{display:block;font-style:normal;font-size:11px;font-weight:800;color:#06431A;padding:7px;border-top:1px solid #DDE1DA;background:#fff}
+button.abig{display:block;width:100%;text-align:center;font-weight:800;font-size:15px;border-radius:30px;padding:14px;margin-bottom:10px}button.abig.go{background:#06431A;color:#fff;border:0}button.abig.no2{border:1.5px solid #A12F14;color:#A12F14;background:#fff;margin:0}
