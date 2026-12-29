@@ -23,7 +23,7 @@ export default function ProductForm({ action, cats, pct, L }) {
     <label className="l">{L.cat}<select className="f" name="category">{cats.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
     {F('unit', L.unit, { placeholder: '500g' })}
     <label className="l">{L.amount}<input className="f" name="amount" required inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} /></label>
-    {amount && <div className="note ok">{L.shown} ₹{Math.ceil(Number(amount) * (1 + pct / 100))} ({pct}%)</div>}
+    {amount && <div className="note ok">{L.shown} ₹{Math.ceil((Number(amount) * (100 + pct)) / 100)} ({pct}%)</div>}
     {[2, 3].map((i) => <details key={i}><summary style={{ minHeight: 44, fontSize: 13, fontWeight: 700 }}>+ {L['size' + i]}</summary><div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{F('unit' + i, L.unit, { placeholder: '1kg' })}{F('amount' + i, L.amount, { inputMode: 'numeric' })}{F('mrp' + i, L.mrp, { inputMode: 'numeric' })}</div></details>)}
     {F('ingredients', L.ingredients)}{F('pack', L.pack)}{F('best', L.best)}
     {F('ship', L.ship, { required: true, inputMode: 'numeric' })}
