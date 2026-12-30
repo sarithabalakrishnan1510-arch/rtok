@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { q } from '../lib/db';
 import { sellerId } from '../lib/seller';
-import { clean, int } from '../lib/util';
+import { clean, int, json } from '../lib/util';
 
 // every change here is limited to the signed-in seller's own rows
 const me = async () => { const id = await sellerId(); if (id === null) redirect('/seller'); return id; };
@@ -39,6 +39,9 @@ export async function editProduct(f) {
   // a changed name or description is checked by the admin again; price and stock take effect at once
   await q(`update products set status=case when status='live' and (name<>$1 or description<>$2) then 'pending' else status end,
     name=$1, description=$2, amount=$3, ship=$4, mrp=$5, stock=$6 where id=$7 and seller_id=$8`, [name, description, amount, ship, mrp, stock, id, sid]);
+  const [old] = await q('select sizes from products where id=$1 and seller_id=$2', [id, sid]);
+  const more = json(old?.sizes, []);
+  if (more.length) await q('update products set sizes=$1 where id=$2 and seller_id=$3', [JSON.stringify(more.map((v, i) => ({ ...v, ship: int(f.get('ship' + (i + 2)) || ship, 0, 5000) ?? ship }))), id, sid]);
   revalidatePath('/', 'layout');
   redirect('/seller?tab=products&m=saved');
 }

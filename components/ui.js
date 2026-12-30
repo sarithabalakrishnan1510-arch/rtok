@@ -30,7 +30,7 @@ export const off = (p) => (p.mrp > p.price ? Math.round((1 - p.price / p.mrp) * 
 export function ProductCard({ p, t }) {
   const can = p.made_to_order || p.stock > 0;
   const v = p.sizes[p.start || 0];
-  const item = p.sample ? null : { id: p.id, size: 0, name: p.name, unit: v.unit, price: v.price, mrp: v.mrp, ship: p.ship, photo: p.photos > 0 };
+  const item = p.sample ? null : { id: p.id, size: 0, name: p.name, unit: v.unit, price: v.price, mrp: v.mrp, ship: v.ship ?? p.ship, photo: p.photos > 0 };
   return (<div className="card">
     <a href={`/product/${p.id}`}>
       <div className="ph" style={{ background: cat(p.category)[3] }}>{p.img ? <img src={p.img} alt={p.name} /> : p.photos ? <img src={`/img/${p.id}/0`} alt={p.name} loading="lazy" /> : <Art category={p.category} />}

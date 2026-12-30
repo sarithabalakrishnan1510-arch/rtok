@@ -1,8 +1,9 @@
+import { Fragment } from 'react';
 import { q } from '../../lib/db';
 import { commission } from '../../lib/data';
 import DraftNote from '../../components/DraftNote';
 import { allCats } from '../../lib/cats';
-import { sellPrice, clean } from '../../lib/util';
+import { sellPrice, clean, json } from '../../lib/util';
 import { today, week, monthOf, notRefunded } from '../../lib/stats';
 import { get, held, ready, notGone, nextFriday } from '../../lib/payout';
 import { Top, Kpi, Li, Chips, Steps, DNav, rs } from '../../components/dash';
@@ -116,7 +117,7 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
         return (<div key={p.id} className="dc"><div className="li">{p.photos ? <img className="dthumb" src={`/img/${p.id}/0`} alt="" /> : <div className="av">📦</div>}<div className="x"><b>{p.name} {p.unit}</b><span className="m">{t('താങ്കൾക്ക്', 'You get')} ₹{p.amount} · {t('സൈറ്റിലെ വില', 'Site price')} ₹{sellPrice(p.amount, pct)}</span></div><span className={'st ' + tag[0]}>{tag[1]}</span></div>
           {!p.made_to_order && <div className="pct"><span>{t('സ്റ്റോക്ക്', 'Stock')}</span><span className="row" style={{ gap: 12 }}><form action={stockStep}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="d" value="-1" /><button className="ol" aria-label="Less">−</button></form><b>{p.stock}</b><form action={stockStep}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="d" value="1" /><button className="ol" aria-label="More">+</button></form></span></div>}
           <details className="fold"><summary className="dacts"><span className="ol">✏️ {t('എഡിറ്റ് / ഓഫർ', 'Edit / offer')}</span></summary>
-            <form action={editProduct}><input type="hidden" name="id" value={p.id} />{F('name', t('പേര്', 'Name'), p.name, { required: true })}{F('amount', t('താങ്കൾക്ക് ₹', 'You get ₹'), p.amount, { required: true, inputMode: 'numeric' })}{F('mrp', 'MRP ₹', p.mrp || '', { required: true, inputMode: 'numeric' })}{F('ship', t('ഷിപ്പിംഗ് ₹', 'Shipping ₹'), p.ship, { required: true, inputMode: 'numeric' })}{F('stock', t('സ്റ്റോക്ക്', 'Stock'), p.stock, { inputMode: 'numeric' })}
+            <form action={editProduct}><input type="hidden" name="id" value={p.id} />{F('name', t('പേര്', 'Name'), p.name, { required: true })}{F('amount', t('താങ്കൾക്ക് ₹', 'You get ₹'), p.amount, { required: true, inputMode: 'numeric' })}{F('mrp', 'MRP ₹', p.mrp || '', { required: true, inputMode: 'numeric' })}{F('ship', `${t('ഷിപ്പിംഗ് ₹', 'Shipping ₹')} ${p.unit}`, p.ship, { required: true, inputMode: 'numeric' })}{json(p.sizes, []).map((v, i) => <Fragment key={i}>{F('ship' + (i + 2), `${t('ഷിപ്പിംഗ് ₹', 'Shipping ₹')} ${v.unit}`, v.ship ?? p.ship, { required: true, inputMode: 'numeric' })}</Fragment>)}{F('stock', t('സ്റ്റോക്ക്', 'Stock'), p.stock, { inputMode: 'numeric' })}
               <textarea className="f" name="description" rows={3} defaultValue={p.description} style={{ marginTop: 10 }} aria-label="Description" /><div className="dk" style={{ margin: '6px 0' }}>{t('പേരോ വിവരണമോ മാറ്റിയാൽ വീണ്ടും അംഗീകാരം വേണം.', 'Changing the name or description needs approval again.')}</div><button className="go" style={{ width: '100%' }}>{t('സേവ്', 'Save')}</button></form></details>
           <div className="dacts"><form action={copyProduct}><input type="hidden" name="id" value={p.id} /><button className="ol">{t('കോപ്പി', 'Copy')}</button></form><form action={hideProduct}><input type="hidden" name="id" value={p.id} /><button className="ol">{p.hidden ? t('കാണിക്കൂ', 'Show') : t('മറയ്ക്കൂ', 'Hide')}</button></form></div></div>); })}
       {s.status === 'live' && <a className="fab" href="/seller?tab=products&add=1">＋ {t('ഉൽപ്പന്നം', 'Add product')}</a>}</>);

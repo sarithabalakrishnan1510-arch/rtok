@@ -13,7 +13,7 @@ export default function ProductView({ p, bg, art, children, L }) {
   const v = p.sizes[w], off = v.mrp > v.price ? Math.round((1 - v.price / v.mrp) * 100) : 0;
   const add = () => {
     let cart = []; try { cart = JSON.parse(localStorage.getItem('rtokCart')) || []; } catch {}
-    cart = cart.filter((x) => !(x.id === p.id && x.size === w)).concat({ id: p.id, size: w, name: p.name, unit: v.unit, price: v.price, mrp: v.mrp, ship: p.ship, photo: p.photos > 0, qty: 1 });
+    cart = cart.filter((x) => !(x.id === p.id && x.size === w)).concat({ id: p.id, size: w, name: p.name, unit: v.unit, price: v.price, mrp: v.mrp, ship: v.ship ?? p.ship, photo: p.photos > 0, qty: 1 });
     try { localStorage.setItem('rtokCart', JSON.stringify(cart)); } catch {}
     setAdded(true);
   };
