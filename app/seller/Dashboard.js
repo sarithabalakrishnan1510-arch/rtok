@@ -1,6 +1,7 @@
-import { Fragment } from 'react';
 import { q } from '../../lib/db';
 import { commission } from '../../lib/data';
+import ConfirmButton from '../../components/ConfirmButton';
+import { editData } from '../../lib/editData';
 import DraftNote from '../../components/DraftNote';
 import { allCats } from '../../lib/cats';
 import { sellPrice, clean, json } from '../../lib/util';
@@ -13,11 +14,11 @@ import ProductForm from '../../components/ProductForm';
 import Notify from '../../components/Notify';
 import { notifyText } from '../../lib/notifyText';
 import Msg from '../../components/Msg';
-import { addProduct, ship, logout } from '../actions';
+import { addProduct, updateProduct, deleteProduct, ship, logout } from '../actions';
 import { sellerReturn } from '../returnActions';
 import PhotoPick from '../../components/PhotoPick';
 import { REASONS, stepAt, stepLabels, badge } from '../../lib/returns';
-import { packOrder, stockStep, hideProduct, copyProduct, editProduct, replyReview, holiday } from '../dashActions';
+import { packOrder, stockStep, hideProduct, copyProduct, replyReview, holiday } from '../dashActions';
 
 const To = ({ id, v }) => <><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={v} /></>;
 const HELP = 'tel:+912269710846';
@@ -49,7 +50,7 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
       <div className="g2"><Kpi hero label={t('ഇന്നത്തെ വിൽപ്പന', "Today's sales")} value={rs(td.v)} sub={t(`${td.n} ഓർഡർ`, `${td.n} orders`)} /><Kpi hero label={t(`ബാങ്കിൽ വരാനുള്ളത് (${nextFriday(lang)})`, `Coming to bank, ${nextFriday(lang)}`)} value={rs(dueRow.v)} sub={acc} /></div>
       <div className="dh">{t('ഇപ്പോൾ ചെയ്യേണ്ടത്', 'Do this now')}</div>
       <div className="dc">{todo.length ? todo.map(([i, a, b, href, btn]) => <Li key={btn + href} icon={i} title={a} sub={b}><a className="go" href={href}>{btn}</a></Li>) : <div className="dk">{t('ഇപ്പോൾ ഒന്നുമില്ല ✓', 'Nothing right now ✓')}</div>}</div>
-      <div className="g2">{s.status === 'live' && <a className="dc dbig" href="/seller?tab=products&add=1"><i>➕</i>{t('ഉൽപ്പന്നം ചേർക്കൂ', 'Add product')}</a>}<a className="dc dbig" href="/seller?tab=products"><i>🏷️</i>{t('ഓഫർ ഇടൂ', 'Make an offer')}</a>
+      <div className="g2">{s.status === 'live' && <a className="dc dbig" href="/seller?tab=products&add=1"><i>➕</i>{t('ഉൽപ്പന്നം ചേർക്കൂ', 'Add product')}</a>}
         <ShareShop className="dc dbig" icon="📤" path={`/shop/${s.id}`} title={s.shop + ' – RTOK'} label={t('എൻ്റെ കട പങ്കുവെക്കൂ', 'Share my shop')} /><a className="dc dbig" href={HELP}><i>📞</i>{t('RTOK-നെ വിളിക്കൂ', 'Call RTOK')}</a></div>
       <div className="dh">{t('വിൽപ്പന, 7 ദിവസം', 'Sales, last 7 days')}</div>
       <div className="dc"><div className="bars">{w.map((x, i) => <i key={i} title={rs(x.v)} style={{ height: (100 * x.v) / max + '%' }} />)}</div><div className="row" style={{ gap: 9, marginTop: 5 }}>{w.map((x, i) => <span key={i} className="dk" style={{ flex: 1, textAlign: 'center' }}>{x.d}</span>)}</div></div>
@@ -104,6 +105,10 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
 
   if (tab === 'products') {
     if (sp.add && s.status === 'live') return shell(t('പുതിയ ഉൽപ്പന്നം', 'Add product'), '', <div className="dc" style={{ padding: 0, overflow: 'hidden' }}><ProductForm action={addProduct} draft={s.id} pct={pct} cats={(await allCats()).map((c) => [c[0], t(c[1], c[2])])} L={productText(t)} /></div>);
+    if (sp.edit && s.status === 'live') {
+      const [p] = await q(`select * from products where id=$1 and seller_id=$2 and status='pending'`, [Number(sp.edit) || 0, s.id]);
+      if (p) return shell(t('ഉൽപ്പന്നം തിരുത്തുക', 'Edit product'), p.name, <div className="dc" style={{ padding: 0, overflow: 'hidden' }}><ProductForm key={p.id} action={updateProduct} initial={{ id: p.id, d: await editData(p) }} pct={pct} cats={(await allCats()).map((c) => [c[0], t(c[1], c[2])])} L={{ ...productText(t), save: t('സേവ് ചെയ്യുക', 'Save') }} /></div>);
+    }
     const all = await q(`select p.*, (select count(*)::int from photos h where h.product_id=p.id) photos from products p where seller_id=$1 order by created desc`, [s.id]);
     const is = { low: (p) => p.status === 'live' && !p.hidden && !p.made_to_order && p.stock <= 3, pending: (p) => p.status === 'pending', hidden: (p) => p.hidden };
     const rows = all.filter((p) => (!is[f] || is[f](p)) && (!find || p.name.toLowerCase().includes(find.toLowerCase())));
@@ -112,14 +117,21 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
       <form action="/seller"><input type="hidden" name="tab" value="products" /><input className="dsearch" name="s" defaultValue={find} placeholder={'🔍 ' + t('എൻ്റെ ഉൽപ്പന്നം തിരയൂ', 'Search my products')} aria-label="Search" /></form>
       <Chips base="/seller?tab=products" on={is[f] ? f : 'all'} items={[['all', `${t('എല്ലാം', 'All')} ${all.length}`], ['low', `${t('സ്റ്റോക്ക് കുറവ്', 'Low stock')} ${all.filter(is.low).length}`], ['pending', `${t('കാത്ത്', 'Waiting')} ${all.filter(is.pending).length}`], ['hidden', `${t('മറച്ചത്', 'Hidden')} ${all.filter(is.hidden).length}`]]} />
       {!rows.length && <div className="dc dk">{t('ഒന്നുമില്ല.', 'Nothing here.')}</div>}
-      {rows.map((p) => { const tag = p.status === 'blocked' ? ['no', t('തടഞ്ഞു', 'Blocked')] : p.hidden ? ['no', t('മറച്ചു', 'Hidden')] : p.status === 'pending' ? ['w', t('കാത്ത്', 'Waiting')] : is.low(p) ? ['no', t('കുറവ്', 'Low')] : ['ok2', t('ലൈവ്', 'Live')];
-        const F = (name, label, v, extra = {}) => <label className="pct wide">{label}<input name={name} defaultValue={v} {...extra} /></label>;
-        return (<div key={p.id} className="dc"><div className="li">{p.photos ? <img className="dthumb" src={`/img/${p.id}/0`} alt="" /> : <div className="av">📦</div>}<div className="x"><b>{p.name} {p.unit}</b><span className="m">{t('താങ്കൾക്ക്', 'You get')} ₹{p.amount} · {t('സൈറ്റിലെ വില', 'Site price')} ₹{sellPrice(p.amount, pct)}</span></div><span className={'st ' + tag[0]}>{tag[1]}</span></div>
-          {!p.made_to_order && <div className="pct"><span>{t('സ്റ്റോക്ക്', 'Stock')}</span><span className="row" style={{ gap: 12 }}><form action={stockStep}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="d" value="-1" /><button className="ol" aria-label="Less">−</button></form><b>{p.stock}</b><form action={stockStep}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="d" value="1" /><button className="ol" aria-label="More">+</button></form></span></div>}
-          <details className="fold"><summary className="dacts"><span className="ol">✏️ {t('എഡിറ്റ് / ഓഫർ', 'Edit / offer')}</span></summary>
-            <form action={editProduct}><input type="hidden" name="id" value={p.id} />{F('name', t('പേര്', 'Name'), p.name, { required: true })}{F('amount', t('താങ്കൾക്ക് ₹', 'You get ₹'), p.amount, { required: true, inputMode: 'numeric' })}{F('mrp', 'MRP ₹', p.mrp || '', { required: true, inputMode: 'numeric' })}{F('ship', `${t('ഷിപ്പിംഗ് ₹', 'Shipping ₹')} ${p.unit}`, p.ship, { required: true, inputMode: 'numeric' })}{json(p.sizes, []).map((v, i) => <Fragment key={i}>{F('ship' + (i + 2), `${t('ഷിപ്പിംഗ് ₹', 'Shipping ₹')} ${v.unit}`, v.ship ?? p.ship, { required: true, inputMode: 'numeric' })}</Fragment>)}{F('stock', t('സ്റ്റോക്ക്', 'Stock'), p.stock, { inputMode: 'numeric' })}
-              <textarea className="f" name="description" rows={3} defaultValue={p.description} style={{ marginTop: 10 }} aria-label="Description" /><div className="dk" style={{ margin: '6px 0' }}>{t('പേരോ വിവരണമോ മാറ്റിയാൽ വീണ്ടും അംഗീകാരം വേണം.', 'Changing the name or description needs approval again.')}</div><button className="go" style={{ width: '100%' }}>{t('സേവ്', 'Save')}</button></form></details>
-          <div className="dacts"><form action={copyProduct}><input type="hidden" name="id" value={p.id} /><button className="ol">{t('കോപ്പി', 'Copy')}</button></form><form action={hideProduct}><input type="hidden" name="id" value={p.id} /><button className="ol">{p.hidden ? t('കാണിക്കൂ', 'Show') : t('മറയ്ക്കൂ', 'Hide')}</button></form></div></div>); })}
+      {rows.map((p) => { const tag = p.status === 'blocked' ? ['no', t('തടഞ്ഞു', 'Blocked')] : p.hidden ? ['no', t('മറച്ചു', 'Hidden')] : p.status === 'pending' ? ['w', t('അംഗീകാരം കാത്ത്', 'Waiting for approval')] : is.low(p) ? ['no', t('സ്റ്റോക്ക് കുറവ്', 'Low stock')] : ['ok2', t('ലൈവ്', 'Live')];
+        const icon = (d) => <i><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg></i>;
+        const act = (action, d, label, cls = '', ask) => <form action={action}><input type="hidden" name="id" value={p.id} />{ask ? <ConfirmButton className={'pact ' + cls} ask={ask} label={<>{icon(d)}<span>{label}</span></>} /> : <button className={'pact ' + cls}>{icon(d)}<span>{label}</span></button>}</form>;
+        return (<div key={p.id} className="dc pcard"><div className="ptop">{p.photos ? <img className="pimg" src={`/img/${p.id}/0`} alt="" /> : <div className="pimg">📦</div>}
+            <div className="pinfo"><b>{p.name} {p.unit}</b><div><strong>₹{sellPrice(p.amount, pct)}</strong> <small>{t('താങ്കൾക്ക്', 'You get')} ₹{p.amount}</small></div><span className={'pst ' + tag[0]}>{tag[1]}</span></div></div>
+          <div className="pbot">
+            {!p.made_to_order ? <div className="pstock"><form action={stockStep}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="d" value="-1" /><button aria-label="Less">−</button></form><span><b>{p.stock}</b> {t('സ്റ്റോക്ക്', 'in stock')}</span><form action={stockStep}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="d" value="1" /><button aria-label="More">+</button></form></div> : <span />}
+            <div className="pacts">{p.status === 'pending' ? <>
+              <a className="pact" href={`/seller?tab=products&edit=${p.id}`}>{icon('M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4')}<span>{t('എഡിറ്റ്', 'Edit')}</span></a>
+              {act(deleteProduct, 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', t('ഡിലീറ്റ്', 'Delete'), 'del', t('ഈ ഉൽപ്പന്നം ഡിലീറ്റ് ചെയ്യട്ടെ?', 'Delete this product?'))}
+            </> : <>
+              {act(hideProduct, p.hidden ? 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z' : 'M3 3l18 18M10 5.2A10 10 0 0 1 22 12a16 16 0 0 1-3 3.6M6.5 7A16 16 0 0 0 2 12s4 7 10 7a9 9 0 0 0 4-1', p.hidden ? t('കാണിക്കൂ', 'Show') : t('മറയ്ക്കൂ', 'Hide'))}
+              {act(copyProduct, 'M9 9h11v11H9zM5 15H4V4h11v1', t('കോപ്പി', 'Copy'))}
+            </>}</div>
+          </div></div>); })}
       {s.status === 'live' && <a className="fab" href="/seller?tab=products&add=1">＋ {t('ഉൽപ്പന്നം', 'Add product')}</a>}</>);
   }
 

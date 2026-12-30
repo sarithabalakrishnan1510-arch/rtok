@@ -20,8 +20,8 @@ const EMPTY = { step: 1, category: '', edible: '', photos: Array(6).fill(''), si
 function Chips({ list, i, values, onTap }) {
   return (<div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{list.map((o) => <button key={o[0]} type="button" aria-pressed={values.includes(o[0])} className={'chip' + (values.includes(o[0]) ? ' on' : '')} style={{ height: 34, minHeight: 0, minWidth: 0, padding: '0 11px', fontSize: 12 }} onClick={() => onTap(o[0])}>{o[i]}</button>)}</div>);
 }
-export default function ProductForm({ action, cats, pct, L, seller, draft }) {
-  const [d, setD] = useState(EMPTY);
+export default function ProductForm({ action, cats, pct, L, seller, draft, initial }) {
+  const [d, setD] = useState(initial?.d || EMPTY);
   const [ready, setReady] = useState(false);
   const [resumed, setResumed] = useState(false);
   const [saved, setSaved] = useState('');
@@ -32,6 +32,8 @@ export default function ProductForm({ action, cats, pct, L, seller, draft }) {
   const key = draftKey(draft);
   // a half-filled product is kept on this phone and comes back here
   useEffect(() => {
+    // changing a saved product: nothing is kept on the phone
+    if (initial) { setReady(true); return; }
     try {
       const old = JSON.parse(localStorage.getItem(key));
       if (old?.category && (old.category === 'other' || cats.some((c) => c[0] === old.category))) { setD({ ...EMPTY, ...old }); setResumed(true); }
@@ -39,7 +41,7 @@ export default function ProductForm({ action, cats, pct, L, seller, draft }) {
     setReady(true);
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!ready || sent.current || !d.category) return;
+    if (initial || !ready || sent.current || !d.category) return;
     try { localStorage.setItem(key, JSON.stringify(d)); setSaved('all'); } catch {
       try { localStorage.setItem(key, JSON.stringify({ ...d, photos: EMPTY.photos })); setSaved('text'); } catch { setSaved(''); }
     }
@@ -85,7 +87,7 @@ export default function ProductForm({ action, cats, pct, L, seller, draft }) {
     start(async () => {
       try { await action(fd); } catch (err) {
         if (String(err?.digest).startsWith('NEXT_REDIRECT')) {
-          if (/m=(added|padded)/.test(err.digest)) { sent.current = true; try { localStorage.removeItem(key); } catch {} }
+          if (/m=(added|padded|saved)/.test(err.digest)) { sent.current = true; try { localStorage.removeItem(key); } catch {} }
           throw err;
         }
         report('add product', err, `photos ${photos.filter(Boolean).length}, ${Math.round(photos.join('').length / 1024)} KB`);
@@ -103,6 +105,7 @@ export default function ProductForm({ action, cats, pct, L, seller, draft }) {
   const F = (name, label, extra = {}, strip) => <label className="l">{label}<input className="f" name={name} value={v[name] || ''} onChange={(e) => setV(name, strip ? e.target.value.replace(strip, '') : e.target.value)} {...extra} /></label>;
   return (<form onSubmit={send} className="sec" noValidate ref={top}>
     {seller && <input type="hidden" name="seller" value={seller} />}
+    {initial && <input type="hidden" name="id" value={initial.id} />}
     <input type="hidden" name="category" value={category} />
     <div style={{ display: 'flex', gap: 6 }}>{pages.map((pg, n) => n + 1).map((i) => <div key={i} style={{ flex: 1, height: 6, borderRadius: 3, background: i <= step ? 'var(--g)' : 'var(--ln)' }} />)}</div>
     <div className="mut" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700 }}><span>{L.step} {Math.min(step, total)} / {total}</span>{saved && <span style={{ color: 'var(--g)' }}>✓ {saved === 'all' ? L.savedNote : L.savedText}</span>}</div>

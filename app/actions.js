@@ -56,6 +56,22 @@ export async function addProduct(f) {
   if (err) back('/seller?tab=products&add=1', err);
   back('/seller?tab=products', 'added');
 }
+// a seller may change or remove a product only until the admin approves it
+export async function updateProduct(f) {
+  const sid = await need('seller', '/seller'), id = int(f.get('id'), 1, 2e9);
+  const [s] = await q('select status, fssai from sellers where id=$1', [sid]);
+  if (s?.status !== 'live') back('/seller?tab=products', 'wait');
+  const err = await createProduct(f, sid, s.fssai, 'pending', id);
+  if (err) back('/seller?tab=products&edit=' + id, err);
+  revalidatePath('/', 'layout');
+  back('/seller?tab=products', 'saved');
+}
+export async function deleteProduct(f) {
+  const sid = await need('seller', '/seller');
+  await q(`delete from products where id=$1 and seller_id=$2 and status='pending' and not exists(select 1 from orders o where o.product_id=products.id) and not exists(select 1 from reviews r where r.product_id=products.id)`, [int(f.get('id'), 1, 2e9), sid]);
+  revalidatePath('/', 'layout');
+  back('/seller?tab=products', 'deleted');
+}
 export async function ship(f) {
   const sid = await need('seller', '/seller');
   const courier = clean(f.get('courier'), 60), tracking = clean(f.get('tracking'), 60);

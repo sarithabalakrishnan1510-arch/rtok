@@ -201,3 +201,10 @@ button.abig{display:block;width:100%;text-align:center;font-weight:800;font-size
 .clock.open{display:block}.clock.open input[type=number]{width:100%;border:2px solid #06431A;border-radius:12px;background:#fff;text-align:center;font-size:22px;font-weight:800;padding:8px;margin:8px 0}.clock.open>div{display:flex;gap:8px;margin-top:10px}.clock.open>div button{flex:1}.clock.open button.fill{background:#06431A;color:#fff}
 .dc>.clock{margin:0}
 a.abig{display:block;text-align:center;font-weight:800;font-size:15px;border-radius:30px;padding:14px;margin-bottom:10px;text-decoration:none}a.abig.go{background:#06431A;color:#fff}
+
+.pcard .ptop{display:flex;gap:12px;align-items:center}.pcard .pimg{width:68px;height:68px;border-radius:14px;object-fit:cover;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:28px;flex:none}
+.pcard .pinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.pcard .pinfo>b{font-size:14px}.pcard .pinfo strong{font-size:18px;color:var(--g)}.pcard .pinfo small{color:#6B756E;font-size:11.5px;margin-left:4px}
+.pst{font-size:11px;font-weight:700;display:flex;align-items:center;gap:5px}.pst::before{content:'';width:8px;height:8px;border-radius:4px;background:currentColor}.pst.ok2{color:#1C7A3C}.pst.w{color:#A86B00}.pst.no{color:#B3361B}
+.pbot{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--ln);margin-top:12px;padding-top:8px}
+.pstock{display:flex;align-items:center;gap:9px;font-size:11.5px;color:#6B756E}.pstock b{font-size:14px;color:var(--ink)}.pstock button{width:28px;height:28px;border-radius:14px;border:0;background:var(--soft);color:var(--g);font-size:17px;font-weight:700;cursor:pointer}
+.pacts{display:flex;gap:4px}.pact{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:50px;border:0;background:none;padding:2px 4px;color:var(--g);font-size:10.5px;font-weight:700;cursor:pointer;text-decoration:none}.pact i{display:flex;width:32px;height:28px;align-items:center;justify-content:center}.pact.del{color:#B3361B}
