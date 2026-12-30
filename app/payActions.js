@@ -21,8 +21,9 @@ export async function startPayment(f) {
     const p = await getProduct(int(it.id, 1, 2e9)); const qty = int(it.qty, 1, 20);
     const v = p?.sizes[int(it.size || 0, 0, 2) ?? 9];
     if (!p || !v || qty === null) continue;
-    want[p.id] = (want[p.id] || 0) + qty;
-    if (!p.made_to_order && want[p.id] > p.stock) return { error: 'stock' };
+    const key = p.id + ':' + v.unit;
+    want[key] = (want[key] || 0) + qty;
+    if (!p.made_to_order && want[key] > v.stock) return { error: 'stock' };
     lines.push({ code: 'RT' + crypto.randomBytes(5).toString('hex').toUpperCase(), seller_id: p.seller_id, product_id: p.id, name: p.name, made_to_order: p.made_to_order, qty, price: v.price, ship: v.ship ?? p.ship, commission: (v.price - v.amount) * qty,
       buyer: a.buyer, phone: a.phone, address: a.address, pincode: a.pincode, unit: v.unit, note });
   }

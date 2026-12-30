@@ -6,7 +6,8 @@ const share = (title) => { if (navigator.share) navigator.share({ title, url: lo
 export function Share({ label, title }) { return <button type="button" className="btn" onClick={() => share(title)}>{label}</button>; }
 export default function ProductView({ p, bg, art, children, L }) {
   const [g, setG] = useState(0);
-  const [w, setW] = useState(p.start || 0);
+  const soldOut = (z) => !p.sample && !p.madeToOrder && z.stock <= 0;
+  const [w, setW] = useState(() => (soldOut(p.sizes[p.start || 0]) ? Math.max(0, p.sizes.findIndex((z) => !soldOut(z))) : p.start || 0));
   const [pin, setPin] = useState(''); const [pinMsg, setPinMsg] = useState(L.pinHint);
   const [sampleTap, setSampleTap] = useState(false);
   const [added, setAdded] = useState(false);
@@ -39,7 +40,7 @@ export default function ProductView({ p, bg, art, children, L }) {
         <div><span className="price" style={{ fontSize: 32 }}>₹{v.price}</span> {off > 0 ? <><s className="mut">₹{v.mrp}</s> <span className="off" style={{ fontSize: 14 }}>{off}% {L.off}</span></> : v.mrp > 0 && <span className="mut">MRP ₹{v.mrp}</span>}</div>
         {p.reviews > 0 && <div><span className="star">{p.rating} ★</span> <span className="mut">{p.reviews} {L.reviews}</span></div>}
       </div>
-      {p.sizes[0].unit && <div className="sec"><h2>{L.size}</h2><div className="row" style={{ justifyContent: 'flex-start' }}>{p.sizes.map((s, i) => <button key={i} type="button" className={'chip' + (w === i ? ' on' : '')} onClick={() => { setW(i); setAdded(false); }}>{s.unit}</button>)}</div></div>}
+      {p.sizes[0].unit && <div className="sec"><h2>{L.size}</h2><div className="row" style={{ justifyContent: 'flex-start' }}>{p.sizes.map((s, i) => <button key={i} type="button" className={'chip' + (w === i ? ' on' : '') + (soldOut(s) ? ' gone' : '')} disabled={soldOut(s)} onClick={() => { setW(i); setAdded(false); }}>{s.unit}{soldOut(s) && <small> · {L.out}</small>}</button>)}</div></div>}
       <div className="sec"><div className="four">{[['cash', L.f1], ['truck', L.f2], ['shield', L.f3], ['home', L.f4]].map(([d, l]) => <div key={d}><i><Icon d={d} /></i><span>{l}</span></div>)}</div></div>
       <div className="sec"><h2>{L.dh}</h2>
         <div className="row"><input className="f" aria-label={L.pin} placeholder={L.pin} inputMode="numeric" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} />
@@ -50,7 +51,7 @@ export default function ProductView({ p, bg, art, children, L }) {
     <div className="foot two buybar">
       {p.sample ? <><button type="button" className="btn" onClick={() => setSampleTap(true)}>{sampleTap ? L.out : L.add}</button>
         <button type="button" className="btn y" onClick={() => setSampleTap(true)}>{sampleTap ? L.out : L.buy}</button></>
-        : p.available ? <><button type="button" className="btn" onClick={add}>{added ? L.added : L.add}</button>
+        : p.available && !soldOut(v) ? <><button type="button" className="btn" onClick={add}>{added ? L.added : L.add}</button>
         <button type="button" className="btn y" onClick={() => { add(); location.href = '/cart'; }}>{L.buy}</button></>
         : <button type="button" className="btn" style={{ gridColumn: '1 / -1' }} disabled>{L.out}</button>}
     </div>

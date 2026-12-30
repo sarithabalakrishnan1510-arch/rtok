@@ -7,7 +7,9 @@ import { editData } from '../../lib/editData';
 import { productText } from '../../lib/productText';
 import ProductForm from '../../components/ProductForm';
 import Msg from '../../components/Msg';
-import { adminSet } from '../actions';
+import StockRows from '../../components/StockRows';
+import { sizeList } from '../../lib/stock';
+import { adminSet, adminStock } from '../actions';
 import { adminUpdateProduct } from '../adminActions';
 
 export default async function ProductPages({ sp, lang, t, pct, nav }) {
@@ -25,7 +27,7 @@ export default async function ProductPages({ sp, lang, t, pct, nav }) {
   const cat = cats.find((c) => c[0] === p.category);
   const pics = (await q('select n from photos where product_id=$1 order by n', [p.id])).map((x) => x.n);
   const sizes = [{ unit: p.unit, amount: p.amount, mrp: p.mrp, ship: p.ship }, ...json(p.sizes, [])];
-  const rows = [[t('വിഭാഗം', 'Category'), cat ? cat[i] : info.what], [t('സ്റ്റോക്ക്', 'Stock'), p.made_to_order ? `${t('ഓർഡർ അനുസരിച്ച്', 'Made to order')} · ${word(DAYS, info.days)}` : p.stock],
+  const rows = [[t('വിഭാഗം', 'Category'), cat ? cat[i] : info.what], ...(p.made_to_order ? [[t('സ്റ്റോക്ക്', 'Stock'), `${t('ഓർഡർ അനുസരിച്ച്', 'Made to order')} · ${word(DAYS, info.days)}`]] : []),
     [t('ചേരുവകൾ', 'Ingredients'), info.ingredients], ...(food ? [[t('ബെസ്റ്റ് ബിഫോർ', 'Best before'), word(BEST, info.best)], [t('വെജ് / നോൺ-വെജ്', 'Veg / non-veg'), word(VEG, info.veg)], [t('പ്രിസർവേറ്റീവ്', 'Preservative'), word(PRES, info.pres)],
       [t('അലർജി', 'Allergens'), (info.allergens || []).map((k) => word(ALLERGENS, k)).join(', ')], [t('സൂക്ഷിക്കൽ', 'Storage'), (info.store || []).map((k) => word(STORE, k)).join(', ')],
       [t('പോഷക വിവരം', 'Nutrition'), NUTRI.filter((o) => info.nutri?.[o[0]]).map((o) => `${o[i]} ${info.nutri[o[0]]}`).join(', ')]] : []),
@@ -36,6 +38,7 @@ export default async function ProductPages({ sp, lang, t, pct, nav }) {
     <div className="dc"><div className="vpics">{pics.map((n) => <a key={n} href={`/img/${p.id}/${n}`} target="_blank"><img src={`/img/${p.id}/${n}`} alt="" /></a>)}</div>
       {sizes.map((z, k) => <div key={k} className="psize"><b>{z.unit || '—'}</b><span>{t('സൈറ്റിൽ', 'Site')} <strong>₹{sellPrice(z.amount, rate)}</strong></span><span>{t('സെല്ലർ', 'Seller')} ₹{z.amount}</span><span>MRP ₹{z.mrp}</span><span>{t('ഷിപ്പിംഗ്', 'Ship')} ₹{z.ship ?? p.ship}</span></div>)}
     </div>
+    {!p.made_to_order && <div className="dc"><b style={{ fontSize: 13 }}>{t('സ്റ്റോക്ക്', 'Stock')}</b><StockRows id={p.id} sizes={sizeList(p)} action={adminStock} t={t} /></div>}
     <div className="dc">{rows.map(([k, v]) => <div key={k} className="prow"><span>{k}</span><b>{v === 0 ? 0 : v || '—'}</b></div>)}</div>
     {p.status === 'rejected' && <div className="note err">{t('തിരിച്ചയച്ചു', 'Sent back')}: {p.reason}</div>}
     <a className="ol pwide" href={`/admin?tab=products&change=${p.id}`}>✏️ {t('എഡിറ്റ്', 'Edit')}</a>

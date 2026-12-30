@@ -1,3 +1,5 @@
+import StockRows from '../../components/StockRows';
+import { sizeList } from '../../lib/stock';
 import { q } from '../../lib/db';
 import { commission } from '../../lib/data';
 import ConfirmButton from '../../components/ConfirmButton';
@@ -18,7 +20,7 @@ import { addProduct, updateProduct, deleteProduct, ship, logout } from '../actio
 import { sellerReturn } from '../returnActions';
 import PhotoPick from '../../components/PhotoPick';
 import { REASONS, stepAt, stepLabels, badge } from '../../lib/returns';
-import { packOrder, stockStep, hideProduct, copyProduct, replyReview, holiday } from '../dashActions';
+import { packOrder, saveStock, hideProduct, copyProduct, replyReview, holiday } from '../dashActions';
 
 const To = ({ id, v }) => <><input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={v} /></>;
 const HELP = 'tel:+912269710846';
@@ -32,19 +34,19 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
   const [dueRow] = await q(`select coalesce(sum(${get}),0)::int v from orders o where o.seller_id=$1 and ${ready}`, [s.id]);
   const [bank] = await q('select acc_no from seller_kyc where seller_id=$1', [s.id]);
   const acc = bank?.acc_no ? t(`അക്കൗണ്ട് …${bank.acc_no.slice(-4)}`, `Account ending ${bank.acc_no.slice(-4)}`) : t('ബാങ്ക് വിവരം ഇല്ല', 'No bank details');
-  const lowStock = `select id, name, stock from products where seller_id=$1 and status='live' and not hidden and not made_to_order and stock<=3 order by stock`;
+  const lowSizes = (p) => (p.status === 'live' && !p.hidden && !p.made_to_order ? sizeList(p).filter((z) => z.stock <= 3) : []);
 
   if (tab === 'home') {
     const td = await today(s.id), w = await week(s.id), max = Math.max(1, ...w.map((x) => x.v));
     const [c] = await q(`select count(*) filter (where status='new' and not packed)::int pack, count(*) filter (where status='new' and packed)::int send from orders where seller_id=$1`, [s.id]);
-    const low = await q(lowStock, [s.id]);
+    const low = (await q('select * from products where seller_id=$1', [s.id])).flatMap((p) => lowSizes(p).map((z) => ({ name: `${p.name} ${z.unit}`, stock: z.stock }))).sort((a, b) => a.stock - b.stock);
     const [rv] = await q(`select count(*)::int n from reviews r join products p on p.id=r.product_id where p.seller_id=$1 and r.reply='' and not r.hidden`, [s.id]);
     const [rt] = await q(`select count(*) filter (where r.status='asked')::int ask, count(*) filter (where r.status in ('sent','received'))::int act from returns r join orders o on o.id=r.order_id where o.seller_id=$1`, [s.id]);
     const todo = [rt.ask && ['↩️', t(`${rt.ask} റിട്ടേൺ അപേക്ഷ`, `${rt.ask} return request(s)`), t('2 ദിവസത്തിനകം മറുപടി നൽകൂ', 'Reply within 2 days'), '/seller?tab=orders&f=ret', t('നോക്കൂ', 'See')],
       rt.act && ['📦', t(`${rt.act} റിട്ടേൺ സാധനം`, `${rt.act} returned item(s)`), t('കിട്ടിയാൽ അറിയിക്കൂ', 'Confirm when it reaches you'), '/seller?tab=orders&f=ret#progress', t('തുറക്കൂ', 'Open')],
       c.pack && ['📦', t(`${c.pack} ഓർഡർ പാക്ക് ചെയ്യണം`, `${c.pack} order(s) to pack`), t('2 ദിവസത്തിനകം അയക്കൂ', 'Send within 2 days'), '/seller?tab=orders&f=pack', t('തുറക്കൂ', 'Pack')],
       c.send && ['🚚', t(`${c.send} ഓർഡർ അയക്കണം`, `${c.send} order(s) to send`), t('ട്രാക്കിങ് നമ്പർ ചേർക്കൂ', 'Add the tracking number'), '/seller?tab=orders&f=send', t('അയക്കൂ', 'Send')],
-      low.length && ['⚠', t(`${low[0].name}: ${low[0].stock} എണ്ണം മാത്രം`, `${low[0].name}: only ${low[0].stock} left`), t('സ്റ്റോക്ക് ചേർക്കൂ', 'Add stock'), '/seller?tab=products&f=low', t('ചേർക്കൂ', 'Add')],
+      low.length && ['⚠', low[0].stock ? t(`${low[0].name}: ${low[0].stock} എണ്ണം മാത്രം`, `${low[0].name}: only ${low[0].stock} left`) : t(`${low[0].name}: സ്റ്റോക്ക് തീർന്നു`, `${low[0].name}: sold out`), t('സ്റ്റോക്ക് ചേർക്കൂ', 'Add stock'), '/seller?tab=products&f=low', t('ചേർക്കൂ', 'Add')],
       rv.n && ['⭐', t(`${rv.n} പുതിയ റിവ്യൂ`, `${rv.n} new review(s)`), t('നന്ദി പറയൂ', 'Say thank you'), '/seller?tab=shop', t('മറുപടി', 'Reply')]].filter(Boolean);
     return shell(s.shop, s.holiday ? t('ഹോളിഡേ മോഡ്: കട അടച്ചിരിക്കുന്നു', 'Holiday mode: shop is paused') : t('താങ്കളുടെ കട തുറന്നിരിക്കുന്നു', 'Your shop is open'), <>
       <div className="g2"><Kpi hero label={t('ഇന്നത്തെ വിൽപ്പന', "Today's sales")} value={rs(td.v)} sub={t(`${td.n} ഓർഡർ`, `${td.n} orders`)} /><Kpi hero label={t(`ബാങ്കിൽ വരാനുള്ളത് (${nextFriday(lang)})`, `Coming to bank, ${nextFriday(lang)}`)} value={rs(dueRow.v)} sub={acc} /></div>
@@ -110,7 +112,7 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
       if (p) return shell(t('ഉൽപ്പന്നം തിരുത്തുക', 'Edit product'), p.name, <div className="dc" style={{ padding: 0, overflow: 'hidden' }}><ProductForm key={p.id} action={updateProduct} initial={{ id: p.id, d: await editData(p) }} pct={pct} cats={(await allCats()).map((c) => [c[0], t(c[1], c[2])])} L={{ ...productText(t), save: t('സേവ് ചെയ്യുക', 'Save') }} /></div>);
     }
     const all = await q(`select p.*, (select count(*)::int from photos h where h.product_id=p.id) photos from products p where seller_id=$1 order by created desc`, [s.id]);
-    const is = { low: (p) => p.status === 'live' && !p.hidden && !p.made_to_order && p.stock <= 3, pending: (p) => p.status === 'pending', hidden: (p) => p.hidden };
+    const is = { low: (p) => lowSizes(p).length > 0, pending: (p) => p.status === 'pending', hidden: (p) => p.hidden };
     const rows = all.filter((p) => (!is[f] || is[f](p)) && (!find || p.name.toLowerCase().includes(find.toLowerCase())));
     return shell(t('എൻ്റെ ഉൽപ്പന്നങ്ങൾ', 'My products'), t(`${all.length} ഉൽപ്പന്നം`, `${all.length} products`), <>
       {s.status === 'live' && <DraftNote who={s.id} text={productText(t).draftCard} button={productText(t).continueD} />}
@@ -121,10 +123,11 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
         const icon = (d) => <i><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg></i>;
         const act = (action, d, label, cls = '', ask) => <form action={action}><input type="hidden" name="id" value={p.id} />{ask ? <ConfirmButton className={'pact ' + cls} ask={ask} label={<>{icon(d)}<span>{label}</span></>} /> : <button className={'pact ' + cls}>{icon(d)}<span>{label}</span></button>}</form>;
         return (<div key={p.id} className="dc pcard"><div className="ptop">{p.photos ? <img className="pimg" src={`/img/${p.id}/0`} alt="" /> : <div className="pimg">📦</div>}
-            <div className="pinfo"><b>{p.name} {p.unit}</b><div><strong>₹{sellPrice(p.amount, pct)}</strong> <small>{t('താങ്കൾക്ക്', 'You get')} ₹{p.amount}</small></div><span className={'pst ' + tag[0]}>{tag[1]}</span></div></div>
+            <div className="pinfo"><b>{p.name}{json(p.sizes, []).length ? '' : ' ' + p.unit}</b><div><strong>₹{sellPrice(p.amount, pct)}</strong> <small>{t('താങ്കൾക്ക്', 'You get')} ₹{p.amount}</small></div><span className={'pst ' + tag[0]}>{tag[1]}</span></div></div>
           {p.status === 'rejected' && <div className="note err" style={{ marginTop: 10 }}>{p.reason}</div>}
+          {!p.made_to_order && <StockRows id={p.id} sizes={sizeList(p)} action={saveStock} t={t} />}
           <div className="pbot">
-            {!p.made_to_order ? <div className="pstock"><form action={stockStep}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="d" value="-1" /><button aria-label="Less">−</button></form><span><b>{p.stock}</b> {t('സ്റ്റോക്ക്', 'in stock')}</span><form action={stockStep}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="d" value="1" /><button aria-label="More">+</button></form></div> : <span />}
+            <span />
             <div className="pacts">{p.status === 'pending' || p.status === 'rejected' ? <>
               <a className="pact" href={`/seller?tab=products&edit=${p.id}`}>{icon('M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4')}<span>{t('എഡിറ്റ്', 'Edit')}</span></a>
               {act(deleteProduct, 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', t('ഡിലീറ്റ്', 'Delete'), 'del', t('ഈ ഉൽപ്പന്നം ഡിലീറ്റ് ചെയ്യട്ടെ?', 'Delete this product?'))}

@@ -69,6 +69,7 @@ export default function ProductForm({ action, cats, pct, L, seller, draft, initi
       if (sizeNames.some((n) => (food || d.sizes > 1) && !unit(n))) return L.needSize;
       if (sizeNames.some((n) => !v['amount' + n] || !v['mrp' + n])) return L.needPrice;
       if (sizeNames.some((n) => !v['ship' + n])) return L.needShip;
+      if (!d.mto && sizeNames.some((n) => !String(v['stock' + n] ?? '').length)) return L.needStock;
       return d.mto && !d.days ? L.needDays : '';
     }
     if (!food) return '';
@@ -144,7 +145,7 @@ export default function ProductForm({ action, cats, pct, L, seller, draft, initi
     <div style={{ display: ready && page === 'price' ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
       {F('name', L.name, { maxLength: 80 })}
       {sizeNames.map((n, i) => (<div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 10, border: '1.5px solid var(--ln)', borderRadius: 16, padding: 10 }}>
-        {<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>{head(`${L.sizeN} ${i + 1}`)}{i > 0 && i === d.sizes - 1 && <button type="button" className="chip" style={{ minWidth: 0, height: 34 }} onClick={() => setD((o) => ({ ...o, sizes: o.sizes - 1, v: { ...o.v, ['num' + n]: '', ['amount' + n]: '', ['mrp' + n]: '', ['ship' + n]: '' } }))}>✕ {L.remove}</button>}</div>}
+        {<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>{head(`${L.sizeN} ${i + 1}`)}{i > 0 && i === d.sizes - 1 && <button type="button" className="chip" style={{ minWidth: 0, height: 34 }} onClick={() => setD((o) => ({ ...o, sizes: o.sizes - 1, v: { ...o.v, ['num' + n]: '', ['amount' + n]: '', ['mrp' + n]: '', ['ship' + n]: '', ['stock' + n]: '' } }))}>✕ {L.remove}</button>}</div>}
         <div style={two}>
           <label className="l">{L.weight}<input className="f" inputMode="decimal" placeholder={['250', '500', '1'][i]} value={v['num' + n] || ''} onChange={(e) => setV('num' + n, e.target.value.replace(decimal, ''))} /></label>
           <label className="l">{L.measure}<select className="f" value={v['kind' + n] || 'g'} onChange={(e) => setV('kind' + n, e.target.value)}>{UNITS.map((u) => <option key={u[0]} value={u[0]}>{u[li]}</option>)}</select></label>
@@ -153,14 +154,13 @@ export default function ProductForm({ action, cats, pct, L, seller, draft, initi
         </div>
         <div style={two}>
           {F('ship' + n, L.ship, { inputMode: 'numeric' }, digits)}
-          <div className="mut" style={{ fontSize: 12, paddingBottom: 10 }}>{L.lang === 'en' ? 'For this size' : 'ഈ സൈസിന്'}</div>
+          {F('stock' + n, L.stock, { inputMode: 'numeric' }, digits)}
         </div>
         <input type="hidden" name={'unit' + n} value={unit(n)} />
         {price(n) > 0 && <div className="note ok">{L.shown} ₹{price(n)}</div>}
         {price(n) > 0 && v['mrp' + n] && Number(v['mrp' + n]) < price(n) && <div className="note err">{L.lowmrp} ₹{price(n)}</div>}
       </div>))}
       {d.sizes < 3 && <button type="button" className="chip" style={{ alignSelf: 'flex-start' }} onClick={() => set('sizes', d.sizes + 1)}>+ {L.moreSize}</button>}
-      {F('stock', L.stock, { inputMode: 'numeric' }, digits)}
       <label className="row" style={{ justifyContent: 'flex-start', minHeight: 44 }}><input type="checkbox" name="mto" checked={d.mto} onChange={(e) => set('mto', e.target.checked)} /> {L.mto}</label>
       {d.mto && <>{head(L.daysQ)}<Chips list={DAYS} i={li} values={[d.days]} onTap={(k) => set('days', k)} /><input type="hidden" name="days" value={d.days} /></>}
     </div>

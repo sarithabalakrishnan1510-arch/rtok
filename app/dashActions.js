@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { q } from '../lib/db';
 import { sellerId } from '../lib/seller';
 import { clean, int } from '../lib/util';
+import { setStock } from '../lib/stock';
 
 // every change here is limited to the signed-in seller's own rows
 const me = async () => { const id = await sellerId(); if (id === null) redirect('/seller'); return id; };
@@ -14,10 +15,12 @@ export async function packOrder(f) {
   await q(`update orders set packed=true where id=$1 and seller_id=$2 and status='new'`, [num(f), sid]);
   revalidatePath('/seller');
 }
-export async function stockStep(f) {
+export async function saveStock(f) {
   const sid = await me();
-  await q('update products set stock=least(10000, greatest(0, stock+$1)) where id=$2 and seller_id=$3', [f.get('d') === '-1' ? -1 : 1, num(f), sid]);
-  revalidatePath('/seller');
+  const n = int(f.get('n'), 0, 10000);
+  const [p] = await q('select id from products where id=$1 and seller_id=$2', [num(f), sid]);
+  if (p && n !== null) await setStock(p.id, String(f.get('unit') || ''), n);
+  revalidatePath('/', 'layout');
 }
 export async function hideProduct(f) {
   const sid = await me();

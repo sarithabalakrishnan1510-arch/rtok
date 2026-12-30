@@ -1,4 +1,5 @@
 'use server';
+import { moveStock, setStock } from '../lib/stock';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { q, hasDb } from '../lib/db';
@@ -192,6 +193,12 @@ async function decideProduct(id, to, f) {
   const [s] = await q('select customer_id from sellers where id=$1', [p.seller_id]);
   if (s?.customer_id) await notify('cust', s.customer_id, msg);
 }
+export async function adminStock(f) {
+  await need('admin', '/admin');
+  const id = int(f.get('id'), 1, 2e9), n = int(f.get('n'), 0, 10000);
+  if (n !== null) await setStock(id, String(f.get('unit') || ''), n);
+  revalidatePath('/', 'layout');
+}
 export async function adminSet(f) {
   await need('admin', '/admin');
   const kind = f.get('kind'), id = int(f.get('id'), 1, 2e9), to = clean(f.get('to'), 20);
@@ -210,9 +217,12 @@ export async function adminSet(f) {
       const [x] = await q(`select pay_id, refund_id from orders where id=$1 and status in ('new','shipped')`, [id]);
       if (x?.pay_id && !x.refund_id && !(await refundOrder(id))) back('/admin?tab=orders', 'norefund');
     }
-    const [o] = await q(`update orders set status=$1, delivered_at=case when $1='delivered' then now() end where id=$2 and status in ('new','shipped') returning product_id, qty, complaint`, [to, id]);
+    const [o] = await q(`update orders set status=$1, delivered_at=case when $1='delivered' then now() end where id=$2 and status in ('new','shipped') returning product_id, qty, complaint, unit`, [to, id]);
     // an order that never took stock (sold out while paying) gives none back
-    if (o && to === 'cancelled' && !o.complaint.startsWith('Paid, but stock ran out')) await q('update products set stock=stock+$1 where id=$2 and not made_to_order', [o.qty, o.product_id]);
+    if (o && to === 'cancelled' && !o.complaint.startsWith('Paid, but stock ran out')) {
+      const [m] = await q('select made_to_order from products where id=$1', [o.product_id]);
+      if (m && !m.made_to_order) await moveStock(o.product_id, o.unit, o.qty);
+    }
   }
   if (kind === 'category') {
     const ml = clean(f.get('ml'), 30);
