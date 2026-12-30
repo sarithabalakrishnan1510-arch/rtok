@@ -106,7 +106,7 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
   if (tab === 'products') {
     if (sp.add && s.status === 'live') return shell(t('പുതിയ ഉൽപ്പന്നം', 'Add product'), '', <div className="dc" style={{ padding: 0, overflow: 'hidden' }}><ProductForm action={addProduct} draft={s.id} pct={pct} cats={(await allCats()).map((c) => [c[0], t(c[1], c[2])])} L={productText(t)} /></div>);
     if (sp.edit && s.status === 'live') {
-      const [p] = await q(`select * from products where id=$1 and seller_id=$2 and status='pending'`, [Number(sp.edit) || 0, s.id]);
+      const [p] = await q(`select * from products where id=$1 and seller_id=$2 and status in ('pending','rejected')`, [Number(sp.edit) || 0, s.id]);
       if (p) return shell(t('ഉൽപ്പന്നം തിരുത്തുക', 'Edit product'), p.name, <div className="dc" style={{ padding: 0, overflow: 'hidden' }}><ProductForm key={p.id} action={updateProduct} initial={{ id: p.id, d: await editData(p) }} pct={pct} cats={(await allCats()).map((c) => [c[0], t(c[1], c[2])])} L={{ ...productText(t), save: t('സേവ് ചെയ്യുക', 'Save') }} /></div>);
     }
     const all = await q(`select p.*, (select count(*)::int from photos h where h.product_id=p.id) photos from products p where seller_id=$1 order by created desc`, [s.id]);
@@ -117,14 +117,15 @@ export default async function Dashboard({ s, sp, lang, t, oldLogin }) {
       <form action="/seller"><input type="hidden" name="tab" value="products" /><input className="dsearch" name="s" defaultValue={find} placeholder={'🔍 ' + t('എൻ്റെ ഉൽപ്പന്നം തിരയൂ', 'Search my products')} aria-label="Search" /></form>
       <Chips base="/seller?tab=products" on={is[f] ? f : 'all'} items={[['all', `${t('എല്ലാം', 'All')} ${all.length}`], ['low', `${t('സ്റ്റോക്ക് കുറവ്', 'Low stock')} ${all.filter(is.low).length}`], ['pending', `${t('കാത്ത്', 'Waiting')} ${all.filter(is.pending).length}`], ['hidden', `${t('മറച്ചത്', 'Hidden')} ${all.filter(is.hidden).length}`]]} />
       {!rows.length && <div className="dc dk">{t('ഒന്നുമില്ല.', 'Nothing here.')}</div>}
-      {rows.map((p) => { const tag = p.status === 'blocked' ? ['no', t('തടഞ്ഞു', 'Blocked')] : p.hidden ? ['no', t('മറച്ചു', 'Hidden')] : p.status === 'pending' ? ['w', t('അംഗീകാരം കാത്ത്', 'Waiting for approval')] : is.low(p) ? ['no', t('സ്റ്റോക്ക് കുറവ്', 'Low stock')] : ['ok2', t('ലൈവ്', 'Live')];
+      {rows.map((p) => { const tag = p.status === 'rejected' ? ['no', t('തിരുത്തണം', 'Needs a correction')] : p.status === 'blocked' ? ['no', t('തടഞ്ഞു', 'Blocked')] : p.hidden ? ['no', t('മറച്ചു', 'Hidden')] : p.status === 'pending' ? ['w', t('അംഗീകാരം കാത്ത്', 'Waiting for approval')] : is.low(p) ? ['no', t('സ്റ്റോക്ക് കുറവ്', 'Low stock')] : ['ok2', t('ലൈവ്', 'Live')];
         const icon = (d) => <i><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg></i>;
         const act = (action, d, label, cls = '', ask) => <form action={action}><input type="hidden" name="id" value={p.id} />{ask ? <ConfirmButton className={'pact ' + cls} ask={ask} label={<>{icon(d)}<span>{label}</span></>} /> : <button className={'pact ' + cls}>{icon(d)}<span>{label}</span></button>}</form>;
         return (<div key={p.id} className="dc pcard"><div className="ptop">{p.photos ? <img className="pimg" src={`/img/${p.id}/0`} alt="" /> : <div className="pimg">📦</div>}
             <div className="pinfo"><b>{p.name} {p.unit}</b><div><strong>₹{sellPrice(p.amount, pct)}</strong> <small>{t('താങ്കൾക്ക്', 'You get')} ₹{p.amount}</small></div><span className={'pst ' + tag[0]}>{tag[1]}</span></div></div>
+          {p.status === 'rejected' && <div className="note err" style={{ marginTop: 10 }}>{p.reason}</div>}
           <div className="pbot">
             {!p.made_to_order ? <div className="pstock"><form action={stockStep}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="d" value="-1" /><button aria-label="Less">−</button></form><span><b>{p.stock}</b> {t('സ്റ്റോക്ക്', 'in stock')}</span><form action={stockStep}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="d" value="1" /><button aria-label="More">+</button></form></div> : <span />}
-            <div className="pacts">{p.status === 'pending' ? <>
+            <div className="pacts">{p.status === 'pending' || p.status === 'rejected' ? <>
               <a className="pact" href={`/seller?tab=products&edit=${p.id}`}>{icon('M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4')}<span>{t('എഡിറ്റ്', 'Edit')}</span></a>
               {act(deleteProduct, 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', t('ഡിലീറ്റ്', 'Delete'), 'del', t('ഈ ഉൽപ്പന്നം ഡിലീറ്റ് ചെയ്യട്ടെ?', 'Delete this product?'))}
             </> : <>

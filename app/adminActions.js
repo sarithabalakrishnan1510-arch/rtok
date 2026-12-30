@@ -80,6 +80,17 @@ export async function adminAddProduct(f) {
   redirect('/admin?tab=sellers&m=padded');
 }
 
+export async function adminUpdateProduct(f) {
+  await need();
+  const id = int(f.get('id'), 1, 2e9);
+  const [p] = await q('select p.seller_id, s.fssai from products p join sellers s on s.id=p.seller_id where p.id=$1', [id]);
+  if (!p) redirect('/admin?tab=products');
+  const err = await createProduct(f, p.seller_id, p.fssai, '', id, 'pending,rejected,live,blocked');
+  if (err) redirect(`/admin?tab=products&change=${id}&m=${err}`);
+  revalidatePath('/', 'layout');
+  redirect(`/admin?tab=products&view=${id}&m=saved`);
+}
+
 export async function adminTrack(f) {
   await need();
   const courier = clean(f.get('courier'), 60), tracking = clean(f.get('tracking'), 60);

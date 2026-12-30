@@ -63,12 +63,14 @@ export async function updateProduct(f) {
   if (s?.status !== 'live') back('/seller?tab=products', 'wait');
   const err = await createProduct(f, sid, s.fssai, 'pending', id);
   if (err) back('/seller?tab=products&edit=' + id, err);
+  // a corrected product goes to the admin again
+  await q(`update products set status='pending', reason='' where id=$1 and seller_id=$2 and status='rejected'`, [id, sid]);
   revalidatePath('/', 'layout');
   back('/seller?tab=products', 'saved');
 }
 export async function deleteProduct(f) {
   const sid = await need('seller', '/seller');
-  await q(`delete from products where id=$1 and seller_id=$2 and status='pending' and not exists(select 1 from orders o where o.product_id=products.id) and not exists(select 1 from reviews r where r.product_id=products.id)`, [int(f.get('id'), 1, 2e9), sid]);
+  await q(`delete from products where id=$1 and seller_id=$2 and status in ('pending','rejected') and not exists(select 1 from orders o where o.product_id=products.id) and not exists(select 1 from reviews r where r.product_id=products.id)`, [int(f.get('id'), 1, 2e9), sid]);
   revalidatePath('/', 'layout');
   back('/seller?tab=products', 'deleted');
 }
@@ -177,6 +179,19 @@ async function placeOther(id, f) {
   await q('update products set category=$1 where id=$2', [to, id]);
   revalidatePath('/', 'layout');
 }
+// approve, send back with the reason, or block a product, and tell the seller on their phone
+async function decideProduct(id, to, f) {
+  const reason = to === 'rejected' ? clean(f.get('reason'), 300) : '';
+  if (to === 'rejected' && !reason) back(`/admin?tab=products&view=${id}`, 'reason');
+  const [p] = await q(`update products set status=$1, reason=$2 where id=$3 and ($1<>'rejected' or status='pending') returning name, seller_id`, [to, reason, id]);
+  if (!p) return;
+  if (to === 'live') await placeOther(id, f);
+  const [title, body] = to === 'live' ? ['ഉൽപ്പന്നം അംഗീകരിച്ചു ✓', p.name] : to === 'rejected' ? ['ഉൽപ്പന്നം തിരുത്തണം', `${p.name}: ${reason}`] : ['ഉൽപ്പന്നം തടഞ്ഞു', p.name];
+  const msg = { title, body, url: '/seller?tab=products', tag: 'product' + id };
+  await notify('seller', p.seller_id, msg);
+  const [s] = await q('select customer_id from sellers where id=$1', [p.seller_id]);
+  if (s?.customer_id) await notify('cust', s.customer_id, msg);
+}
 export async function adminSet(f) {
   await need('admin', '/admin');
   const kind = f.get('kind'), id = int(f.get('id'), 1, 2e9), to = clean(f.get('to'), 20);
@@ -185,9 +200,9 @@ export async function adminSet(f) {
     // from the application page, go back to the seller list
     if (f.get('from') === 'app') { revalidatePath('/admin'); back('/admin?tab=sellers', 'saved'); }
   }
-  if (kind === 'product' && ['live', 'blocked'].includes(to)) {
-    await q('update products set status=$1 where id=$2', [to, id]);
-    if (to === 'live') await placeOther(id, f);
+  if (kind === 'product' && ['live', 'blocked', 'rejected'].includes(to)) {
+    await decideProduct(id, to, f);
+    if (f.get('from') === 'view') { revalidatePath('/', 'layout'); back('/admin?tab=products', 'saved'); }
   }
   if (kind === 'order' && ['delivered', 'cancelled'].includes(to)) {
     // a paid order that is cancelled goes back to the buyer first; if the refund fails the order stays as it is

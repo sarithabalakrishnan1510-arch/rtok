@@ -22,6 +22,7 @@ import { ADMIN_HOST, isAdminHost } from '../../lib/adminHost';
 import { installText } from '../../lib/install';
 import AdminInstall from '../../components/AdminInstall';
 import Application from './Application';
+import ProductPages from './ProductPages';
 import SellerPages from './SellerPages';
 import { adminTrack } from '../adminActions';
 export const dynamic = 'force-dynamic';
@@ -111,20 +112,18 @@ export default async function Admin({ searchParams }) {
       </div>))}</>);
   }
 
+  if (tab === 'products' && (sp.view || sp.change)) return <ProductPages nav={<DNav base="/admin" on="products" items={NAV} />} sp={sp} lang={lang} t={t} pct={pct} />;
   if (tab === 'products') {
     const counts = Object.fromEntries((await q('select status, count(*)::int c from products group by status')).map((x) => [x.status, x.c]));
-    const st = ['pending', 'live', 'blocked'].includes(f) ? f : n.pp ? 'pending' : 'live';
+    const st = ['pending', 'rejected', 'live', 'blocked'].includes(f) ? f : n.pp ? 'pending' : 'live';
     const rows = await q(`select p.id,p.name,p.unit,p.status,p.video,p.amount,p.category,p.specs,s.shop,s.pct,(select count(*)::int from photos h where h.product_id=p.id) photos from products p join sellers s on s.id=p.seller_id
       where p.status=$1 and ($2='' or p.name ilike $3 or s.shop ilike $3) order by p.created desc limit 100`, [st, s, like]);
     const cats = await allCats();
     return shell(t('ഉൽപ്പന്നങ്ങൾ', 'Products'), t(`${n.pa} ഉൽപ്പന്നം`, `${n.pa} products`), <>
       {search(t('ഉൽപ്പന്നം അല്ലെങ്കിൽ കട', 'Search product or shop'))}
-      <Chips base="/admin?tab=products" on={st} items={[['pending', `${t('കാത്ത്', 'Waiting')} ${counts.pending || 0}`], ['live', `${t('ലൈവ്', 'Live')} ${counts.live || 0}`], ['blocked', `${t('തടഞ്ഞത്', 'Blocked')} ${counts.blocked || 0}`]]} />
+      <Chips base="/admin?tab=products" on={st} items={[['pending', `${t('കാത്ത്', 'Waiting')} ${counts.pending || 0}`], ['rejected', `${t('തിരിച്ചയച്ചത്', 'Sent back')} ${counts.rejected || 0}`], ['live', `${t('ലൈവ്', 'Live')} ${counts.live || 0}`], ['blocked', `${t('തടഞ്ഞത്', 'Blocked')} ${counts.blocked || 0}`]]} />
       {!rows.length && <div className="dc dk">{t('ഒന്നുമില്ല.', 'Nothing here.')}</div>}
-      {rows.map((p) => { const price = sellPrice(p.amount, p.pct ?? pct); return (<div key={p.id} className="dc"><div className="li">{p.photos ? <img className="dthumb" src={`/img/${p.id}/0`} alt="" /> : <div className="av">📦</div>}<div className="x"><b>{p.name} {p.unit}</b><span className="m">{p.shop}</span><span className="m">{t('വില', 'Site')} ₹{price} · {t('സെല്ലർ', 'Seller')} ₹{p.amount} · <b style={{ display: 'inline', color: 'var(--ok)' }}>{t('താങ്കൾ', 'You')} ₹{price - p.amount}</b></span></div></div>
-        <div className="dacts">{p.status !== 'live' && !isOther(p.category) && <Act kind="product" id={p.id} to="live" cls="go" label={t('അംഗീകരിക്കുക', 'Approve')} />}
-          {p.status === 'live' && <a className="ol" href={`/product/${p.id}`}>{t('കാണൂ', 'View')}</a>}{p.video && <a className="ol" target="_blank" rel="noreferrer" href={`https://youtube.com/shorts/${p.video}`}>▶ {t('വീഡിയോ', 'Video')}</a>}
-          {p.status !== 'blocked' && <Act kind="product" id={p.id} to="blocked" label={t('തടയുക', 'Block')} />}</div>
+      {rows.map((p) => { const price = sellPrice(p.amount, p.pct ?? pct); return (<div key={p.id} className="dc"><a className="li" href={`/admin?tab=products&view=${p.id}`} style={{ color: 'inherit', textDecoration: 'none' }}>{p.photos ? <img className="dthumb" src={`/img/${p.id}/0`} alt="" /> : <div className="av">📦</div>}<div className="x"><b>{p.name} {p.unit}</b><span className="m">{p.shop}</span><span className="m">{t('വില', 'Site')} ₹{price} · {t('സെല്ലർ', 'Seller')} ₹{p.amount} · <b style={{ display: 'inline', color: 'var(--ok)' }}>{t('താങ്കൾ', 'You')} ₹{price - p.amount}</b></span></div><span style={{ fontSize: 22, color: '#8A948D' }}>›</span></a>
         {isOther(p.category) && p.status !== 'blocked' && <form action={adminSet} style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 10 }}>
           <input type="hidden" name="kind" value="product" /><input type="hidden" name="id" value={p.id} /><input type="hidden" name="to" value="live" />
           <b style={{ fontSize: 13 }}>{t('പട്ടികയിൽ ഇല്ലാത്തത്', 'Not in the list')}: {json(p.specs, {}).what} ({p.category === 'otherf' ? t('ഭക്ഷണം', 'food') : t('ഭക്ഷണം അല്ല', 'not food')})</b>
