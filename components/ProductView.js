@@ -2,10 +2,12 @@
 import { useState } from 'react';
 import Icon from './icons';
 import Heart from './Heart';
+import Reels from './Reels';
 const share = (title) => { if (navigator.share) navigator.share({ title, url: location.href }).catch(() => {}); else window.open('https://wa.me/?text=' + encodeURIComponent(title + ' ' + location.href), '_blank'); };
 export function Share({ label, title }) { return <button type="button" className="btn" onClick={() => share(title)}>{label}</button>; }
 export default function ProductView({ p, bg, art, children, L }) {
   const [g, setG] = useState(0);
+  const [reel, setReel] = useState(false);
   const soldOut = (z) => !p.sample && !p.madeToOrder && z.stock <= 0;
   const [w, setW] = useState(() => (soldOut(p.sizes[p.start || 0]) ? Math.max(0, p.sizes.findIndex((z) => !soldOut(z))) : p.start || 0));
   const [pin, setPin] = useState(''); const [pinMsg, setPinMsg] = useState(L.pinHint);
@@ -22,18 +24,17 @@ export default function ProductView({ p, bg, art, children, L }) {
   return (<>
     <div style={{ position: 'relative', overflow: 'hidden', background: bg }}>
       <div className="ph" style={{ aspectRatio: '1' }}>
-        {g === 'v' ? <iframe style={{ width: '100%', height: '100%', border: 0 }} src={`https://www.youtube-nocookie.com/embed/${p.video}?playsinline=1&rel=0`} allow="encrypted-media; fullscreen" title={p.name} />
-          : thumbs.length ? <img src={thumbs[g]} alt={p.name} /> : art}
+        {thumbs.length ? <img src={thumbs[g]} alt={p.name} /> : art}
       </div>
-      {off > 0 && g !== 'v' && <span className="badge">{off}% {L.off}</span>}
-      {g !== 'v' && <div style={{ position: 'absolute', right: 12, top: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {off > 0 && <span className="badge">{off}% {L.off}</span>}
+      {<div style={{ position: 'absolute', right: 12, top: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <Heart id={p.id} size={44} label={L.wish} />
         <button type="button" className="heart" style={{ width: 44, height: 44, borderRadius: 22 }} aria-label={L.share} onClick={() => share(p.name)}><Icon d="share" c="#0C2413" s={22} /></button>
       </div>}
     </div>
     {(thumbs.length > 1 || p.video) && <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap', padding: 10, background: '#fff' }}>
       {thumbs.map((src, i) => <button key={src} type="button" onClick={() => setG(i)} className={'thumb' + (g === i ? ' on' : '')}><img src={src} alt="" /></button>)}
-      {p.video && <button type="button" onClick={() => setG('v')} className={'thumb vt' + (g === 'v' ? ' on' : '')} aria-label="Video">▶</button>}
+      {p.video && <button type="button" onClick={() => setReel(true)} className="thumb vt" aria-label="Video">▶</button>}
     </div>}
     <div className="stack">
       <div className="sec"><h1 style={{ margin: 0, fontSize: 19, lineHeight: 1.4 }}>{p.name}</h1>
@@ -48,6 +49,8 @@ export default function ProductView({ p, bg, art, children, L }) {
         <div className="mut">{pinMsg}</div></div>
       {children}
     </div>
+    {reel && <Reels items={[{ id: p.id, name: p.name, price: v.price, video: p.video }, ...(p.more || [])]} onClose={() => setReel(false)} buy={L.buy} L={L}
+      onBuy={{ id: p.id, go: () => { if (p.sample || soldOut(v)) return setReel(false); add(); location.href = '/cart'; } }} />}
     <div className="foot two buybar">
       {p.sample ? <><button type="button" className="btn" onClick={() => setSampleTap(true)}>{sampleTap ? L.out : L.add}</button>
         <button type="button" className="btn y" onClick={() => setSampleTap(true)}>{sampleTap ? L.out : L.buy}</button></>
